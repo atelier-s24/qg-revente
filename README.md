@@ -31,5 +31,3 @@ Plus, puis Sauvegarder. Mets le fichier dans iCloud Drive. Sur l'autre appareil 
 - Les prix du marché viennent d'un texte que tu colles. Ce sont des prix demandés, pas des ventes.
 - Les scores sont une aide au tri, pas une prévision.
 - Taux Urssaf réglé à 12,3 % plus 0,1 % de formation, à revoir chaque année dans Plus.
-
-Police Gabarito, licence OFL, voir `gabarito-OFL.txt`.

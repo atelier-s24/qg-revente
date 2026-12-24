@@ -82,19 +82,17 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   /* ---------- Aujourd'hui ---------- */
   function viewDay() {
     const x = ctx(), a = C.audit(x);
-    const rank = p => (p.ready.length ? 0 : 2) + (p.counters.week ? 0 : 1);
-    const tags = a.plan.slice().sort((p, q) => rank(p) - rank(q)).map(p => {
-      const c = p.counters, wait = c.nextAt > x.now, first = p.ready[0], on = c.left && !wait;
-      return `<section class="tag ${on ? 'on' : ''}"><header><h2>${esc(p.account.name)}</h2><button data-act="shop" data-id="${p.account.id}">Régler</button></header>
-        <p class="count"><b>${c.left ? c.left : '0'}</b><span>${c.left > 1 ? 'annonces' : 'annonce'} à poster<br>aujourd'hui</span></p>
-        <p class="when">${!c.left ? `Rythme de ${c.quota} atteint, reprends demain` : wait ? `Prochaine dans <strong data-until="${c.nextAt}">${C.duration(c.nextAt - x.now)}</strong>` : 'Tu peux publier maintenant'}</p>
-        ${first ? `<button class="go" data-act="open" data-id="${first.item.id}">${pic(first.item.id, 'mini-pic')}<span>${esc(first.item.title)}<small>${p.waiting > 1 ? `${p.waiting} articles prêts` : 'Prêt à publier'}</small></span></button>` : '<button class="go none" data-act="new"><span>Préparer un article<small>Aucun article prêt</small></span></button>'}
-      </section>`;
+    const used = a.plan.filter(p => p.counters.total || x.items.some(i => i.accountId === p.account.id));
+    const order = Object.keys(C.PLATFORMS), rank = p => (p.ready.length ? 0 : 10) + order.indexOf(p.account.platform);
+    const shops = (used.length ? used : a.plan).slice().sort((p, q) => rank(p) - rank(q)).map(p => {
+      const c = p.counters, wait = c.nextAt > x.now, first = p.ready[0];
+      return `<li><button class="sh" data-act="shop" data-id="${p.account.id}"><span><strong>${esc(p.account.name)}</strong>${!c.left ? '<span class="st">Terminé pour aujourd\'hui</span>' : wait ? `<span class="st">Prochaine dans <b data-until="${c.nextAt}">${C.duration(c.nextAt - x.now)}</b></span>` : '<span class="st ok">Tu peux publier</span>'}</span><span class="left"><b>${c.left}</b>à poster</span></button>
+        ${first ? `<button class="go" data-act="open" data-id="${first.item.id}">${pic(first.item.id, 'mini-pic')}<span>${esc(first.item.title)}<small>${p.waiting > 1 ? `${p.waiting} articles prêts` : 'Prêt à publier'}</small></span></button>` : ''}</li>`;
     }).join('');
     const acts = a.actions.map(t => `<li class="${t.level}"><${t.itemId ? `button data-act="open" data-id="${t.itemId}"` : 'button data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : '<span class="mini-pic empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.500L12 15l4.5-4.500M5 19.500h14"/></svg></span>'}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`).join('');
     return `${installHint()}
-      <header class="page"><h1>${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h1></header>
-      <div class="tags">${tags || '<p class="muted">Aucune boutique active.</p>'}</div>
+      <header class="page"><h1>Aujourd'hui</h1><p class="muted">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</p></header>
+      ${shops ? `<ul class="today">${shops}</ul>` : '<p class="muted">Aucune boutique active.</p>'}
       ${!x.items.length ? '<section class="start"><h2>Ajoute ton premier article</h2><p>Ou charge un exemple chiffré pour voir comment tout marche.</p><div class="row wrap"><button class="btn primary" data-act="new">Ajouter un article</button><button class="btn" data-act="demo">Charger l\'exemple</button></div></section>'
         : `<div class="row between head"><h2>À faire</h2><button class="link" data-act="paste">Mettre à jour les vues</button></div>${acts ? `<ul class="todo">${acts}</ul>` : '<p class="muted">Rien d\'urgent. Prépare un brouillon.</p>'}`}`;
   }
@@ -282,6 +280,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   function viewMore() {
     const s = S.settings, j = journal(), n = (l, k, h) => `<label class="f"><span>${l}</span><input data-set="${k}" inputmode="decimal" value="${esc(s[k].toString().replace('.', ','))}">${h ? `<small>${h}</small>` : ''}</label>`;
     return `<header class="page row between"><h1>Plus</h1><button class="btn" data-act="tab" data-v="boutiques">Mes boutiques</button></header>
+      <section><h2>Apparence</h2><div class="seg" role="group" aria-label="Apparence">${[['sombre', 'Sombre'], ['clair', 'Clair'], ['auto', 'Auto']].map(([k, v]) => `<button data-act="theme" data-v="${k}" aria-pressed="${(s.theme || 'sombre') === k}">${v}</button>`).join('')}</div></section>
       <section><h2>Sauvegarde et iPhone</h2><p>Chaque appareil garde ses propres données. Pour passer du PC à l'iPhone, enregistre le fichier ici puis ouvre-le là-bas. La version la plus récente de chaque fiche gagne.</p>
         <p class="muted">${s.lastBackupAt ? `Dernière sauvegarde le ${day(s.lastBackupAt)} à ${hour(s.lastBackupAt)}.` : 'Aucune sauvegarde pour l\'instant.'}</p>
         <div class="row wrap"><button class="btn primary" data-act="backup">Sauvegarder</button><label class="btn file">Ouvrir une sauvegarde<input type="file" accept=".json,application/json" data-import></label></div></section>
@@ -352,6 +351,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     tab(b) { swap(() => { ui.tab = b.dataset.v; ui.itemId = null; }); },
     sec(b) { ui.sec = b.dataset.v; render(); scrollTo(0, 0); },
     see() { ui.sec = 'controle'; render(); scrollTo(0, 0); $('#live .notes') && $('#live .notes').scrollIntoView({ block: 'nearest' }); },
+    async theme(b) { S.settings.theme = b.dataset.v; applyTheme(); await saveSettings(); keepScroll(render); },
     paste: pasteStats, market: pasteMarket,
     'ia-face': () => iaPrompt('face'), 'ia-tq': () => iaPrompt('trois_quarts'),
     async decor() { const i = cur(); i.decor = C.nextDecor(i, S.items); i.decorAt = Date.now(); await save('items', i); keepScroll(render); },
@@ -458,6 +458,14 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     render(); toast('Exemple chargé, efface-le dans Plus');
   }
 
+  const day2 = matchMedia('(prefers-color-scheme:light)');
+  function applyTheme() {
+    const t = S.settings.theme || 'sombre', v = t === 'auto' ? (day2.matches ? 'clair' : 'sombre') : t;
+    document.documentElement.dataset.theme = v;
+    $('meta[name=theme-color]').content = v === 'clair' ? '#ffffff' : '#000000';
+  }
+  day2.addEventListener('change', applyTheme);
+
   /* ---------- Rendu et évènements ---------- */
   function swap(fn) {
     const go = () => { fn(); render(); scrollTo(0, 0); };
@@ -520,7 +528,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       await DB.putMany('accounts', S.accounts);
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    render();
+    applyTheme(); render();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   start();

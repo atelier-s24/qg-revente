@@ -21,7 +21,7 @@
 
   const DEFAULT_SETTINGS = {
     urssaf: 12.3, cfp: 0.1, liberatoire: false, packaging: 0, minMultiple: 3,
-    deadDays: 14, backupEveryDays: 7, lastBackupAt: null
+    deadDays: 14, backupEveryDays: 7, lastBackupAt: null, theme: 'sombre'
   };
 
   const num = v => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return Number.isFinite(n) ? n : null; };
@@ -342,7 +342,7 @@
         else if (age >= settings.deadDays && (fav || 0) === 0) add(3, 'orange', 'Retirer et refaire', name, `${age} jours en ligne, ${views || 0} vues, aucun favori. Change les photos, le titre ou le prix.`, it.id);
         else if (age >= 7 && fav >= 3) {
           const p = num(it.targetPrice), f = floorPrice(it, a, settings), np = p ? Math.floor(p * 0.9) : null;
-          if (np && (f === null || np > f)) add(3, 'orange', 'Baisser le prix', name, `${fav} favoris sans vente. Passe de ${p} € à ${np} €.`, it.id);
+          if (np && (f === null || np > f)) add(3, 'orange', 'Baisser le prix', name, `${fav} favoris sans vente. Passe de ${p}\u00a0€ à ${np}\u00a0€.`, it.id);
           else add(4, 'gris', 'Garder le prix', name, `${fav} favoris, mais baisser de 10 % ferait perdre de l'argent.`, it.id);
         } else if (age >= settings.deadDays) add(4, 'orange', 'Ajuster', name, `${age} jours en ligne et ${fav} favori${fav > 1 ? 's' : ''}. Refais la première photo.`, it.id);
       }
