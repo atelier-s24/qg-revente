@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#16101f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="QG Revente">
+<title>QG Revente</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" href="gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"></main>
+<nav aria-label="Navigation">
+<button data-act="tab" data-v="jour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4H16l3 3v13H6.500zM10 9h5M10 13h5"/></svg><span>Jour</span></button>
+<button data-act="tab" data-v="articles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.500h6v7h-6zM13.5 4.500h6v4h-6zM13.5 11.500h6v8h-6zM4.5 14.500h6v5h-6z"/></svg><span>Articles</span></button>
+<button class="plus" data-act="new" aria-label="Ajouter un article"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span></button>
+<button data-act="tab" data-v="argent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg><span>Argent</span></button>
+<button class="wide-only" data-act="tab" data-v="boutiques"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l1.5-5h13L20 10M5 10v9h14v-9M4 10h16M10 19v-5h4v5"/></svg><span>Boutiques</span></button>
+<button data-act="tab" data-v="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span>Plus</span></button>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<script src="core.js"></script>
+<script src="db.js"></script>
+<script src="photo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

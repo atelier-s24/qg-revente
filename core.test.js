@@ -1,0 +1,148 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('./core.js');
+const NOW = new Date(2026, 11, 24, 14, 0).getTime();
+const S = { ...C.DEFAULT_SETTINGS };
+const vinted = { id: 'v', name: 'V', platform: 'vinted', type: 'perso', status: 'actif', quotaDay: 3, alertDay: 5, spacingHours: 3, maxDeletesDay: 2 };
+const vpro = { ...vinted, id: 'vp', type: 'pro' };
+const lbc = { ...vinted, id: 'l', platform: 'leboncoin', type: 'pro' };
+const accounts = [vinted, vpro, lbc];
+const post = (h, a = 'v', itemId = 'x') => ({ id: 'e' + h + a, type: 'publie', accountId: a, itemId, at: NOW - h * C.HOUR });
+const good = o => ({ id: 'i1', title: 'Brûle-encens arabe en métal doré', description: 'État : neuf', targetPrice: 15, buyPrice: 4, buyFees: 2, qty: 10, condition: 'Neuf', origin: 'neuf_stock', source: 'AliExpress', accountId: 'l', status: 'controle', halal: 'ok', ownPhotos: true, receivedAt: 1, supplierDays: 12, checks: { stock: true, reviews: true, quality: true }, sales: [], ...o });
+const pics = id => [{ id: 'p1' + id, itemId: id, kind: 'annonce', slot: 'face', hash: '0'.repeat(16) }, { id: 'p2' + id, itemId: id, kind: 'annonce', slot: 'trois_quarts', hash: 'f'.repeat(16) }];
+const ctx = o => ({ items: [], accounts, events: [], photos: [], settings: S, now: NOW, ...o });
+
+test('marge : 15 € vendu, coût 4,20 €, charges 12,4 %', () => {
+  const m = C.margin(good(), 15, lbc, S);
+  assert.equal(m.cost, 4.2); assert.equal(m.charges, 1.86); assert.equal(m.net, 8.94);
+});
+test('marge : pas de charges sur un article personnel, commission déduite', () => {
+  assert.equal(C.margin(good({ origin: 'perso', buyFees: 0 }), 15, lbc, S).net, 11);
+  assert.equal(C.margin(good(), 15, { ...lbc, feePct: 10, feeFixed: 0.5 }, S).net, 6.94);
+});
+test('marge inconnue si le prix d\'achat manque, virgule acceptée', () => {
+  assert.equal(C.margin(good({ buyPrice: '' }), 15, lbc, S), null);
+  assert.equal(C.num('4,20'), 4.2);
+});
+test('finance : vente, retour, perte, capital', () => {
+  const it = good({ status: 'publie', sales: [{ price: 15, date: NOW, listedAt: NOW - 4 * C.DAY }, { price: 15, date: NOW, refund: 'retour' }, { price: 15, date: NOW, refund: 'perdu' }] });
+  const f = C.finance([it], accounts, S);
+  assert.equal(f.revenue, 15); assert.equal(C.round2(f.net), 4.74); assert.equal(C.remaining(it), 8);
+  assert.equal(C.round2(f.capital), 33.6); assert.equal(f.avgDays, 4); assert.equal(f.sold, 1);
+});
+test('quota et espacement', () => {
+  const c = C.counters(vinted, [post(1), post(5), post(30), post(1, 'l')], NOW);
+  assert.equal(c.today, 2); assert.equal(c.left, 1); assert.equal(c.total, 3); assert.equal(c.nextAt - NOW, 2 * C.HOUR);
+  assert.equal(C.timing(vinted, [post(1)], NOW).blocks.length, 1);
+  assert.equal(C.timing(vinted, [post(4)], NOW).blocks.length, 0);
+  assert.equal(C.timing(vinted, [4, 5, 6, 7, 8].map(h => post(h)), NOW).blocks.length, 1);
+});
+test('retrait : bloqué avant 7 jours et après 2 par jour', () => {
+  assert.equal(C.canRemove({ publishedAt: NOW - 3 * C.DAY }, vinted, [], NOW).blocks.length, 1);
+  assert.equal(C.canRemove({ publishedAt: NOW - 10 * C.DAY }, vinted, [], NOW).warnings.length, 1);
+  const d = [1, 2].map(h => ({ ...post(h), type: 'retire' }));
+  assert.equal(C.canRemove({ publishedAt: NOW - 20 * C.DAY }, vinted, d, NOW).blocks.length, 1);
+});
+test('règles Vinted : signalées, jamais bloquantes', () => {
+  const w = (o, a) => C.platformRules({ origin: o }, a);
+  assert.equal(w('neuf_stock', vpro).warnings.length, 1); assert.equal(w('occasion', vinted).warnings.length, 1);
+  assert.equal(w('occasion', vpro).warnings.length, 0); assert.equal(w('perso', vinted).warnings.length, 0); assert.equal(w('neuf_stock', lbc).warnings.length, 0);
+  assert.equal(w('neuf_stock', vinted).blocks.length, 0); assert.equal(w('perso', null).blocks.length, 1);
+  assert.equal(C.accountsAlert([...accounts, { ...vinted, id: 'v2' }]).length, 1);
+});
+test('texte : chaque interdit est repéré, un texte simple passe', () => {
+  const ids = t => C.checkText({ description: t }).map(x => x.id);
+  assert.deepEqual(ids('Envoi très rapide'), ['envoi']); assert.deepEqual(ids('Expédition sous 24h'), ['envoi']);
+  assert.deepEqual(ids('Robe (bleue)'), ['paren']); assert.deepEqual(ids('Robe \u2014 bleue'), ['tiret']); assert.deepEqual(ids('Robe \u2013 bleue'), ['tiret']);
+  assert.deepEqual(ids('Bonjour, robe bleue'), ['intro']); assert.deepEqual(ids('Une pièce intemporelle'), ['blabla']);
+  assert.deepEqual(ids('État : bon\nTaille : 38\nTrace de vis à droite, invite de table'), []);
+});
+test('halal et marques : mots entiers seulement', () => {
+  assert.deepEqual(C.findHalal({ title: 'Vinyle décoratif' }), []);
+  assert.deepEqual(C.findHalal({ title: 'Verres à vin' }), ['vin']);
+  assert.deepEqual(C.findBrands({ title: 'Pull Ralph Lauren' }), ['ralph lauren']);
+});
+test('doublons : titre, lien, photo, et boutique différente ignorée', () => {
+  const a = good(), b = good({ id: 'i2', title: 'Brûle encens arabes doré métal' });
+  assert.equal(C.duplicates(a, [a, b], [])[0].block, true);
+  assert.equal(C.duplicates(a, [a, { ...b, accountId: 'vp' }], []).length, 0);
+  assert.equal(C.duplicates(a, [a, { ...b, status: 'vendu' }], []).length, 0);
+  const u = good({ id: 'i3', title: 'Plateau rond', supplierUrl: 'https://www.x.com/p/1?ref=a' });
+  assert.equal(C.duplicates({ ...a, supplierUrl: 'http://x.com/p/1/' }, [u], [])[0].block, true);
+  const c = good({ id: 'i4', title: 'Tout autre chose' });
+  assert.equal(C.duplicates(a, [a, c], [...pics('i1'), ...pics('i4')])[0].reasons[0], 'même photo');
+  assert.equal(C.hamming('0f', '00'), 4);
+});
+test('contrôle : article complet accepté, chaque manque bloque', () => {
+  const it = good();
+  assert.deepEqual(C.readiness(it, ctx({ items: [it], photos: pics('i1') })).blocks, []);
+  const n = o => C.readiness(good(o), ctx({ photos: pics('i1') })).blocks.length;
+  assert.equal(n({ ownPhotos: false }), 1); assert.equal(n({ receivedAt: null }), 1); assert.equal(n({ checks: {} }), 3);
+  assert.equal(n({ halal: 'non' }), 1); assert.equal(n({ targetPrice: 4 }), 1); assert.equal(n({ accountId: 'vp' }), 0);
+  assert.equal(C.readiness(it, ctx()).blocks.length, 3);
+  const ia = pics('i1').map(p => ({ ...p, ia: true }));
+  assert.deepEqual(C.readiness(it, ctx({ photos: ia })).blocks, ['Ajoute au moins 2 photos réelles.']);
+  assert.deepEqual(C.readiness(it, ctx({ photos: [...ia, ...pics('i1').map(p => ({ ...p, slot: 'autre' }))] })).blocks, []);
+});
+test('risque et potentiel', () => {
+  const it = good({ marketPrice: 16, demand: 'forte', season: [1, 2] }), x = ctx({ items: [it], photos: pics('i1') });
+  assert.equal(C.risk(it, x).level, 'vert');
+  assert.equal(C.risk({ ...it, accountId: 'v' }, x).level, 'orange');
+  assert.equal(C.potential(it, x).advice.level, 'vert');
+  assert.equal(C.potential({ ...it, halal: 'non' }, x).advice.level, 'rouge');
+  assert.equal(C.potential(good({ demand: null }), ctx()).advice.level, 'gris');
+});
+test('audit : conseils selon les chiffres saisis, jamais sans chiffres', () => {
+  const mk = o => good({ status: 'publie', publishedAt: NOW - 20 * C.DAY, statsAt: NOW, ...o });
+  const kinds = it => C.audit(ctx({ items: [it], photos: pics('i1'), settings: { ...S, lastBackupAt: NOW } })).actions.map(a => a.kind);
+  assert.deepEqual(kinds(mk({ statsAt: null })), ['Chiffres']);
+  assert.deepEqual(kinds(mk({ favs: 0, views: 12 })), ['Retirer et refaire']);
+  assert.deepEqual(kinds(mk({ favs: 6 })), ['Baisser le prix']);
+  assert.deepEqual(kinds(mk({ favs: 6, targetPrice: 5 })), ['Garder le prix']);
+  assert.deepEqual(kinds(good({ status: 'commande', orderedAt: NOW - 15 * C.DAY })), ['Retard']);
+});
+test('planning : respecte le quota par jour et l\'écart', () => {
+  const names = ['Plateau rotin', 'Lampe laiton', 'Vase verre', 'Panier osier', 'Miroir ovale'];
+  const items = names.map((t, n) => good({ id: 'r' + n, title: t, status: 'pret' }));
+  const photos = items.flatMap(i => [{ itemId: i.id, kind: 'annonce', slot: 'face' }, { itemId: i.id, kind: 'annonce', slot: 'trois_quarts' }]);
+  const s = C.schedule(lbc, ctx({ items, photos }), 7), days = {};
+  assert.equal(C.schedule(lbc, ctx({ items: items.map(i => ({ ...i, halal: 'non' })), photos }), 7).length, 0);
+  assert.equal(s.length, 5);
+  s.forEach((x, i) => { const d = C.startOfDay(x.at); days[d] = (days[d] || 0) + 1; if (i) assert.ok(x.at - s[i - 1].at >= 3 * C.HOUR); });
+  Object.values(days).forEach(n => assert.ok(n <= 3));
+});
+test('JPEG : EXIF, IPTC et commentaires retirés, image intacte', () => {
+  const seg = (m, b) => [0xFF, m, 0, b.length + 2, ...b];
+  const scan = [0xFF, 0xDA, 0, 2, 9, 9, 0xFF, 0xD9];
+  const src = Uint8Array.from([0xFF, 0xD8, ...seg(0xE0, [1]), ...seg(0xE1, [69, 120]), ...seg(0xED, [3]), ...seg(0xFE, [4]), ...seg(0xDB, [5]), ...scan]);
+  assert.equal(C.hasMetadata(src), true);
+  const out = C.stripMetadata(src);
+  assert.equal(C.hasMetadata(out), false);
+  assert.deepEqual([...out], [0xFF, 0xD8, ...seg(0xE0, [1]), ...seg(0xDB, [5]), ...scan]);
+  assert.throws(() => C.stripMetadata(Uint8Array.from([1, 2, 3])));
+});
+test('fusion : la version la plus récente gagne', () => {
+  const r = C.mergeRecords([{ id: 'a', updatedAt: 5, v: 1 }, { id: 'b', updatedAt: 5, v: 1 }], [{ id: 'a', updatedAt: 9, v: 2 }, { id: 'b', updatedAt: 1, v: 2 }, { id: 'c', updatedAt: 1 }, { bad: 1 }]);
+  assert.deepEqual(r.all.map(x => x.v), [2, 1, undefined]); assert.equal(r.changed.length, 2);
+});
+test('collage : une page de recherche, prix avec protection ignorés', () => {
+  const r = C.parsePaste('52\nBébé ancien\n\nTrès bon état\n\n45,00 €\n47,95 €\nincl.\n7\nPlateau laiton\nBon état\n1 200,00 €\n1 260,70 € incl.');
+  assert.deepEqual(r, [{ title: 'Bébé ancien', price: 45, views: null, favs: 52 }, { title: 'Plateau laiton', price: 1200, views: null, favs: 7 }]);
+  assert.equal(C.median(r.map(x => x.price)), 622.5); assert.equal(C.median([]), null); assert.deepEqual(C.parsePaste('rien'), []);
+});
+test('collage : vues et favoris avant ou après le prix', () => {
+  const a = C.parsePaste('Veste jean\n18,00 €\n120 vues\n6 favoris\nSac toile\n12,00 €\n30 vues\n1 favori');
+  assert.deepEqual(a.map(x => [x.title, x.views, x.favs]), [['Veste jean', 120, 6], ['Sac toile', 30, 1]]);
+  const b = C.parsePaste('Veste jean\n120 vues · 6 favoris\n18,00 €\nSac toile\n30 vues · 1 favori\n12,00 €');
+  assert.deepEqual(b.map(x => [x.title, x.views, x.favs]), [['Veste jean', 120, 6], ['Sac toile', 30, 1]]);
+});
+test('décor : aucun élément repris des 2 dernières annonces de la boutique', () => {
+  const items = [];
+  for (let n = 0; n < 60; n++) {
+    const it = { id: 'd' + n, accountId: 'v' }, d = C.nextDecor(it, items);
+    items.slice(-2).forEach(p => ['mur', 'support', 'lumiere'].forEach(k => assert.notEqual(p.decor[k], d[k])));
+    assert.ok(d.mur && d.support && d.lumiere); items.push({ ...it, decor: d, decorAt: n });
+  }
+  const p = C.photoPrompt({ title: 'Vase', defects: 'éclat au col' }, items[0].decor, 'trois_quarts');
+  assert.match(p, /éclat au col/); assert.match(p, /38 à 48/);
+});

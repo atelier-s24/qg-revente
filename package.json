@@ -1,0 +1,1 @@
+{"name":"qg-revente","version":"2.0.0","private":true,"license":"UNLICENSED","scripts":{"start":"node serve.js","test":"node --test core.test.js"}}
