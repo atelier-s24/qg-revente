@@ -4,10 +4,11 @@
   const STORES = ['items', 'accounts', 'events', 'photos', 'blobs', 'kv', 'texts'];
   let db = null, mem = null;
   const wrap = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
-  async function open() {
+  async function open(onBlocked) {
     try {
       const r = indexedDB.open('qg-revente', 2);
       r.onupgradeneeded = () => STORES.forEach(s => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, { keyPath: 'id' }));
+      r.onblocked = () => onBlocked && onBlocked();
       db = await wrap(r); db.onversionchange = () => db.close();
     } catch (e) { mem = Object.fromEntries(STORES.map(s => [s, new Map()])); }
     return !!db;

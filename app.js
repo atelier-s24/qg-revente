@@ -12,7 +12,7 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '3.0';
+  const VERSION = '3.1';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
   const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois' };
   const urls = new Map();
@@ -606,7 +606,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     document.documentElement.dataset.theme = v;
     $('meta[name=theme-color]').content = v === 'clair' ? '#ffffff' : '#000000';
   }
-  day2.addEventListener('change', applyTheme);
+  day2.addEventListener('change', () => ui.ready && applyTheme());
 
   /* ---------- Rendu et évènements ---------- */
   function swap(fn) {
@@ -641,7 +641,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     clearTimeout(timers.get(i.id)); timers.set(i.id, setTimeout(() => save('items', i), done ? 0 : 400));
     if (done && ['origin', 'halal'].includes(k)) keepScroll(render); else refreshLive();
   }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b); } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (ui.ready && b && !b.disabled && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b); } });
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'offer') { ui.offer = t.value; $('#offer-box').innerHTML = offerBox(); }
@@ -663,10 +663,10 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   // Vues et favoris sont dans le panneau : on le rafraîchit quand on en sort.
   document.addEventListener('focusout', e => { if ($('#live') && $('#live').contains(e.target)) setTimeout(refreshLive, 50); });
   setInterval(() => { document.querySelectorAll('[data-until]').forEach(b => { const r = b.dataset.until - Date.now(); if (r <= 0) render(); else b.textContent = C.duration(r); }); }, 20e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.tab === 'jour') render(); });
+  document.addEventListener('visibilitychange', () => { if (ui.ready && !document.hidden && ui.tab === 'jour') render(); });
 
   async function start() {
-    ui.persistent = await DB.open();
+    ui.persistent = await DB.open(() => { view().innerHTML = '<header class="page"><h1>Ferme l\'autre onglet</h1></header><p>Une ancienne version de l\'appli est encore ouverte ailleurs. Ferme cet autre onglet ou cette fenêtre : tes données s\'affichent ici juste après.</p><p class="muted">Rien n\'est perdu.</p>'; });
     for (const s of ['items', 'accounts', 'events', 'photos', 'texts']) S[s] = await DB.all(s);
     if (!S.texts.length) { S.texts = structuredClone(C.DEFAULT_TEXTS); await DB.putMany('texts', S.texts); }
     const st = await DB.get('kv', 'settings'); if (st) { Object.assign(S.settings, st); delete S.settings.id; }
@@ -680,7 +680,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       await DB.putMany('accounts', S.accounts);
     }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    applyTheme(); render();
+    ui.ready = true; applyTheme(); render();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   start();
