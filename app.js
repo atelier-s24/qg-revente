@@ -12,7 +12,7 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '3.2';
+  const VERSION = '3.3';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
   const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois' };
   const urls = new Map();
@@ -666,7 +666,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   document.addEventListener('visibilitychange', () => { if (ui.ready && !document.hidden && ui.tab === 'jour') render(); });
 
   async function start() {
-    ui.persistent = await DB.open(() => { view().innerHTML = '<header class="page"><h1>Ferme l\'autre onglet</h1></header><p>Une ancienne version de l\'appli est encore ouverte ailleurs. Ferme cet autre onglet ou cette fenêtre : tes données s\'affichent ici juste après.</p><p class="muted">Rien n\'est perdu.</p>'; });
+    ui.persistent = await DB.open(() => { view().innerHTML = '<header class="page"><h1>Un instant</h1></header><p>La base est occupée. Si ça dure, ferme les autres onglets de l\'appli : tes données s\'affichent ici juste après.</p><p class="muted">Rien n\'est perdu.</p>'; });
     for (const s of ['items', 'accounts', 'events', 'photos', 'texts']) S[s] = await DB.all(s);
     if (!S.texts.length) { S.texts = structuredClone(C.DEFAULT_TEXTS); await DB.putMany('texts', S.texts); }
     const st = await DB.get('kv', 'settings'); if (st) { Object.assign(S.settings, st); delete S.settings.id; }
