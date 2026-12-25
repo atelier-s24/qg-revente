@@ -12,8 +12,9 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const S = { items: [], accounts: [], events: [], photos: [], settings: { ...C.DEFAULT_SETTINGS } };
-  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche' };
+  const VERSION = '3.0';
+  const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
+  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois' };
   const urls = new Map();
   const live = l => l.filter(x => !x.deleted);
   const ctx = () => ({ items: live(S.items), accounts: live(S.accounts), events: live(S.events), photos: live(S.photos), settings: S.settings, now: Date.now() });
@@ -74,7 +75,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const u = URL.createObjectURL(new Blob([b.data], { type: b.type })); urls.set(id, u); return u;
   }
   function hydrate(root) { root.querySelectorAll('img[data-photo]').forEach(async i => { const u = await photoUrl(i.dataset.photo); if (u) i.src = u; }); }
-  const cover = id => live(S.photos).filter(p => p.itemId === id && p.kind === 'annonce').sort((a, b) => (b.slot === 'face') - (a.slot === 'face'))[0];
+  const cover = id => live(S.photos).filter(p => p.itemId === id && p.kind === 'annonce').sort((a, b) => !!a.ia - !!b.ia || (b.slot === 'face') - (a.slot === 'face'))[0];
   const BOX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg>';
   const pic = (id, c) => { const p = cover(id); return p ? `<img class="${c}" data-photo="${p.id}" alt="">` : `<span class="${c} empty">${BOX}</span>`; };
   const price = n => n === null ? '?' : n.toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
@@ -89,9 +90,10 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       return `<li><button class="sh" data-act="shop" data-id="${p.account.id}"><span><strong>${esc(p.account.name)}</strong>${!c.left ? '<span class="st">Terminé pour aujourd\'hui</span>' : wait ? `<span class="st">Prochaine dans <b data-until="${c.nextAt}">${C.duration(c.nextAt - x.now)}</b></span>` : '<span class="st ok">Tu peux publier</span>'}</span><span class="left"><b>${c.left}</b>à poster</span></button>
         ${first ? `<button class="go" data-act="open" data-id="${first.item.id}">${pic(first.item.id, 'mini-pic')}<span>${esc(first.item.title)}<small>${p.waiting > 1 ? `${p.waiting} articles prêts` : 'Prêt à publier'}</small></span></button>` : ''}</li>`;
     }).join('');
-    const acts = a.actions.map(t => `<li class="${t.level}"><${t.itemId ? `button data-act="open" data-id="${t.itemId}"` : 'button data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : '<span class="mini-pic empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.500L12 15l4.5-4.500M5 19.500h14"/></svg></span>'}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`).join('');
+    const acts = a.actions.map(t => `<li class="${t.level}"><${t.go ? `button data-act="tab" data-v="${t.go}"` : t.itemId ? `button data-act="open" data-id="${t.itemId}"` : 'button data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : '<span class="mini-pic empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.500L12 15l4.5-4.500M5 19.500h14"/></svg></span>'}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`).join('');
     return `${installHint()}
       <header class="page"><h1>Aujourd'hui</h1><p class="muted">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</p></header>
+      ${(n => n ? `<button class="go" data-act="tab" data-v="colis"><span class="mini-pic empty">${BOX}</span><span>${n} colis à envoyer<small>Date limite et emplacement</small></span></button>` : '')(C.shipments(x.items, x.now).filter(p => p.state === 'a_envoyer').length)}
       ${shops ? `<ul class="today">${shops}</ul>` : '<p class="muted">Aucune boutique active.</p>'}
       ${!x.items.length ? '<section class="start"><h2>Ajoute ton premier article</h2><p>Ou charge un exemple chiffré pour voir comment tout marche.</p><div class="row wrap"><button class="btn primary" data-act="new">Ajouter un article</button><button class="btn" data-act="demo">Charger l\'exemple</button></div></section>'
         : `<div class="row between head"><h2>À faire</h2><button class="link" data-act="paste">Mettre à jour les vues</button></div>${acts ? `<ul class="todo">${acts}</ul>` : '<p class="muted">Rien d\'urgent. Prépare un brouillon.</p>'}`}`;
@@ -110,7 +112,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   function filtered() {
     const q = C.norm(ui.q);
     return live(S.items).filter(i => (ui.status === 'actifs' ? ACTIVE.includes(i.status) : ui.status === 'tous' || i.status === ui.status)
-      && (!ui.account || i.accountId === ui.account) && (!q || C.norm([i.title, i.category, i.source, i.brand].join(' ')).includes(q)))
+      && (!ui.account || i.accountId === ui.account) && (!q || C.norm([i.title, i.category, i.source, i.brand, i.sku, i.location].join(' ')).includes(q)))
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   }
   function rows() {
@@ -118,17 +120,18 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     if (!l.length) return '<p class="muted void">Aucun article ici.</p>';
     return `<ul class="rack">${l.map(i => {
       const a = accOf(i.accountId), m = C.margin(i, i.targetPrice, a, S.settings), r = C.risk(i, x), q = C.quantity(i), p = C.num(i.targetPrice);
-      return `<li><button data-act="open" data-id="${i.id}"><span class="shot">${pic(i.id, 'full')}${p !== null ? `<b class="ticket">${price(p)}</b>` : ''}<i class="dot ${r.level}" title="Risque ${r.level}"></i></span>
+      const on = ui.sel && ui.sel.has(i.id);
+      return `<li><button data-act="${ui.sel ? 'pick' : 'open'}" data-id="${i.id}"${ui.sel ? ` aria-pressed="${on}"` : ''}><span class="shot">${pic(i.id, 'full')}${p !== null ? `<b class="ticket">${price(p)}</b>` : ''}<i class="dot ${r.level}" title="Risque ${r.level}"></i>${ui.sel ? `<i class="tick${on ? ' on' : ''}"></i>` : ''}</span>
         <strong>${esc(i.title || 'Sans titre')}</strong><span class="meta">${C.STATUSES[i.status]}${q > 1 ? `, reste ${C.remaining(i)}` : ''}</span><span class="meta">${i.halal === 'non' ? '<em class="neg">Non halal</em>' : m ? `<em class="${m.net < 0 ? 'neg' : 'pos'}">${m.net < 0 ? '' : '+'}${eur(m.net)}</em> net` : 'Marge à compléter'}</span></button></li>`;
     }).join('')}</ul>`;
   }
   function viewItems() {
     const n = {}; live(S.items).forEach(i => { n[i.status] = (n[i.status] || 0) + 1; });
-    return `<header class="page row between"><h1>Articles</h1><button class="link" data-act="paste">Coller depuis Vinted</button></header>
+    return `<header class="page row between"><h1>Articles</h1><button class="link" data-act="select">${ui.sel ? 'Annuler' : 'Sélectionner'}</button></header>
       <div class="filters"><input type="search" id="q" placeholder="Chercher" aria-label="Chercher un article" value="${esc(ui.q)}">
       <select data-filter="account" aria-label="Boutique">${accOpts(ui.account, 'Toutes les boutiques')}</select></div>
       <div class="tabs" role="group" aria-label="Statut">${[['actifs', 'En cours'], ...Object.entries(C.STATUSES).filter(([k]) => n[k]), ['tous', 'Tous']].map(([k, v]) => `<button data-act="status" data-v="${k}" aria-pressed="${ui.status === k}">${v}${n[k] ? ` <span class="muted">${n[k]}</span>` : ''}</button>`).join('')}</div>
-      <div id="rows">${rows()}</div>`;
+      <div id="rows">${rows()}</div>${ui.sel ? `<div id="bar" class="sel"><span><b>${ui.sel.size}</b><small>choisi${ui.sel.size > 1 ? 's' : ''}</small></span><button class="btn" data-act="sel-all">Tout</button><button class="btn primary" data-act="bulk"${ui.sel.size ? '' : ' disabled'}>Modifier</button></div>` : ''}`;
   }
 
   /* ---------- Fiche article ---------- */
@@ -153,7 +156,9 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       fiche: `<section><div class="fields">
         ${field('Titre', 'title', i.title, { wide: 1, ph: 'Veste en jean bleu brut taille M' })}
         ${field('Prix d\'achat', 'buyPrice', i.buyPrice, { num: 1, ph: '4,00' })}${field('Prix de vente visé', 'targetPrice', i.targetPrice, { num: 1, ph: '15,00' })}
-        ${field('Quantité', 'qty', i.qty, { num: 1 })}${field('Frais du lot', 'buyFees', i.buyFees, { num: 1, ph: 'Livraison' })}
+        ${field('Prix minimum accepté', 'minPrice', i.minPrice, { num: 1, ph: (m => m === null ? '' : 'Conseil ' + m.toString().replace('.', ','))(C.minPrice({ ...i, minPrice: null }, accOf(i.accountId), S.settings)) })}${field('Quantité', 'qty', i.qty, { num: 1 })}
+        ${field('Frais du lot', 'buyFees', i.buyFees, { num: 1, ph: 'Livraison' })}${field('Emplacement', 'location', i.location, { ph: 'Étagère B2' })}
+        ${field('Numéro', 'sku', i.sku)}
         ${select('Boutique', 'accountId', accOpts(i.accountId, 'Choisir'))}${select('État', 'condition', opts({ Neuf: 'Neuf', 'Neuf sans étiquette': 'Neuf sans étiquette', 'Très bon état': 'Très bon état', 'Bon état': 'Bon état', Satisfaisant: 'Satisfaisant' }, i.condition, 'Choisir'))}
         ${select('Origine', 'origin', opts(C.ORIGINS, i.origin))}${select('Catégorie', 'category', opts(Object.fromEntries(C.CATEGORIES.map(c => [c, c])), i.category, 'Choisir'))}
         ${field('Sous-catégorie', 'subcategory', i.subcategory)}${field('Marque', 'brand', i.brand, { ph: 'Sans marque' })}
@@ -161,14 +166,14 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       </div></section>
       <section><div class="row between"><h2>Marché</h2><button class="link" data-act="market">Coller une recherche</button></div><div class="fields">
         ${field('Prix du marché', 'marketPrice', i.marketPrice, { num: 1 })}${select('Demande', 'demand', opts({ forte: 'Forte', moyenne: 'Moyenne', faible: 'Faible' }, i.demand, 'Pas vérifiée'))}
-      </div><fieldset class="months"><legend>Mois où ça se vend</legend>${MONTHS.map((m, k) => `<button type="button" data-act="month" data-v="${k + 1}" aria-pressed="${(i.season || []).includes(k + 1)}">${m}</button>`).join('')}<button type="button" class="all" data-act="month" data-v="all" aria-pressed="${(i.season || []).length === 12}">Toute l'année</button></fieldset></section>
+      </div>${(p => p ? `<div class="hint"><p><b>Prix conseillé : ${price(p.price)}</b><br><span class="muted">${esc(p.why)}</span></p><button class="btn small" data-act="use-price" data-v="${p.price}">Utiliser</button></div>` : '')(C.suggestPrice(i, accOf(i.accountId), S.settings))}<fieldset class="months"><legend>Mois où ça se vend</legend>${MONTHS.map((m, k) => `<button type="button" data-act="month" data-v="${k + 1}" aria-pressed="${(i.season || []).includes(k + 1)}">${m}</button>`).join('')}<button type="button" class="all" data-act="month" data-v="all" aria-pressed="${(i.season || []).length === 12}">Toute l'année</button></fieldset></section>
       <section><h2>Achat</h2><div class="fields">
         ${field('Fournisseur', 'source', i.source, { ph: 'Shein, Temu, brocante' })}${field('Lien', 'supplierUrl', i.supplierUrl, { type: 'url' })}
         ${field('Commandé le', 'orderedAt', iso(i.orderedAt), { type: 'date' })}${field('Reçu le', 'receivedAt', iso(i.receivedAt), { type: 'date' })}
         ${field('Délai annoncé, jours', 'supplierDays', i.supplierDays, { num: 1 })}${field('Marge de sécurité, jours', 'safetyDays', i.safetyDays, { num: 1 })}
       </div>${neuf ? check('Stock réel vérifié', 'checks.stock', ck.stock) + check('Avis récents lus', 'checks.reviews', ck.reviews) + check('Qualité vérifiée', 'checks.quality', ck.quality) : ''}</section>`,
-      photos: `<section><h2>Photos réelles</h2><p class="muted">Deux au minimum. Recadrées en 3:4, position GPS effacée.</p>${photosBlock(i, 'reelle')}</section>
-      <section><h2>Photos IA</h2><p class="muted">L'IA part de tes photos réelles et change seulement le décor.</p>
+      photos: `<section><h2>Photos réelles</h2><p class="muted">Deux au minimum. Vise quatre. Recadrées en 3:4, position GPS effacée. Garde les originaux dans ton iPhone.</p>${photosBlock(i, 'reelle')}</section>
+      <section><h2>Photos IA</h2><p class="muted">En complément, jamais en première photo : l'appli envoie toujours une vraie photo d'abord. L'IA change seulement le décor.</p>
         <div class="decor">${d ? `<p>${esc(d.mur.replace(/^./, c => c.toUpperCase()))}, ${esc(d.support)}, ${esc(d.lumiere)}.</p>` : '<p class="muted">Le décor change tout seul d\'une annonce à l\'autre.</p>'}
         <div class="row wrap"><button class="btn small" data-act="ia-face"${hasReal ? '' : ' disabled'}>Copier demande face</button><button class="btn small" data-act="ia-tq"${hasReal ? '' : ' disabled'}>Copier demande trois quarts</button>${d ? '<button class="btn small" data-act="decor">Autre décor</button>' : ''}</div>
         <small class="muted">${hasReal ? 'Colle-la dans ChatGPT ou Gemini avec tes photos réelles, puis ajoute le résultat ici.' : 'Ajoute d\'abord une photo réelle.'}</small></div>${photosBlock(i, 'ia')}
@@ -177,9 +182,9 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       texte: `<section><div class="fields">
         ${field('Taille', 'size', i.size)}${field('Dimensions', 'dimensions', i.dimensions)}${field('Matière', 'material', i.material)}${field('Couleur', 'color', i.color)}
         ${field('Défaut', 'defects', i.defects, { wide: 1, ph: 'Petite rayure sur le côté' })}</div>
-        <div class="row wrap"><button class="btn" data-act="describe">Remplir la description</button><button class="btn" data-act="prompt">Copier demande pour Claude</button></div></section>
+        <div class="row wrap"><button class="btn" data-act="describe">Remplir la description</button><button class="btn" data-act="use-tpl">Appliquer un modèle</button><button class="btn" data-act="prompt">Copier demande pour Claude</button></div></section>
         <section><div class="fields">${field('Description', 'description', i.description, { wide: 1, area: 8 })}${field('Hashtags', 'hashtags', i.hashtags, { wide: 1 })}</div>
-        <div class="row wrap"><button class="btn small" data-act="copy-title">Copier titre</button><button class="btn small" data-act="copy-desc">Copier description</button><button class="btn small" data-act="share-photos">Envoyer les photos</button></div></section>
+        <div class="row wrap"><button class="btn small" data-act="copy-title">Copier titre</button><button class="btn small" data-act="copy-desc">Copier description</button><button class="btn small" data-act="share-photos">Envoyer les photos</button><button class="btn small" data-act="save-tpl">Garder comme modèle</button></div></section>
         <section><div class="fields">${field('Notes pour moi', 'notes', i.notes, { wide: 1, area: 3 })}</div></section>`
     };
     if (ui.sec !== 'controle' && !parts[ui.sec]) ui.sec = 'fiche';
@@ -212,7 +217,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const before = ['idee', 'sourcing', 'commande', 'brouillon', 'controle', 'pret'].includes(i.status);
     const rest = primary(i, r), more = [i.status === 'publie' || i.status === 'vendu' ? '<button class="btn small" data-act="dispute">Ouvrir un litige</button>' : '', i.status === 'publie' ? '<button class="btn small" data-act="redo">Retirer et refaire</button>' : '', i.status === 'sourcing' ? '<button class="btn small" data-act="to-draft">Passer en brouillon</button>' : ''].join('');
     return `<section class="act">${rest.split('</button>')[0]}</button></section>
-      ${before ? `<section><h2>Avant de publier</h2>${r.blocks.length ? list(r.blocks, 'rouge') : '<p class="okline">Rien ne bloque.</p>'}${list(r.warnings, 'orange')}</section>` : `<section><h2>En ligne</h2><p class="muted">${i.publishedAt ? `Publié le ${day(i.publishedAt)}, il y a ${Math.floor((x.now - i.publishedAt) / C.DAY)} jours.` : ''} ${i.statsAt ? `Chiffres notés le ${day(i.statsAt)}` : ''}</p><div class="fields">${field('Vues', 'views', i.views, { num: 1 })}${field('Favoris', 'favs', i.favs, { num: 1 })}</div></section>${salesBlock(i)}`}
+      ${before ? `<section><h2>Avant de publier</h2>${r.blocks.length ? list(r.blocks, 'rouge') : '<p class="okline">Rien ne bloque.</p>'}${list(r.warnings, 'orange')}</section>` : `<section><h2>En ligne</h2><p class="muted">${i.publishedAt ? `Publié le ${day(i.publishedAt)}, il y a ${Math.floor((x.now - i.publishedAt) / C.DAY)} jours.` : ''} ${i.statsAt ? `Chiffres notés le ${day(i.statsAt)}` : ''}</p><div class="fields">${field('Vues', 'views', i.views, { num: 1 })}${field('Favoris', 'favs', i.favs, { num: 1 })}</div><button class="btn small" data-act="answer">Répondre à un acheteur</button></section>${salesBlock(i)}`}
       <section><div class="row between"><h2>Marge</h2>${m && m.multiple !== null ? chip(i.origin === 'perso' || m.multiple >= S.settings.minMultiple ? 'vert' : 'orange', '×' + m.multiple.toFixed(1).replace('.', ',')) : ''}</div>
         ${m ? `<dl><dt>Vente</dt><dd>${eur(C.num(i.targetPrice))}</dd><dt>Coût réel</dt><dd>${eur(m.cost ? -m.cost : 0)}</dd><dt>Commission</dt><dd>${a && a.feePct == null ? 'à renseigner' : eur(m.commission ? -m.commission : 0)}</dd><dt>Urssaf</dt><dd>${eur(m.charges ? -m.charges : 0)}</dd><dt class="sum">Net</dt><dd class="sum ${m.net < 0 ? 'neg' : ''}">${eur(m.net)}</dd></dl>` : '<p class="muted">Renseigne achat et prix visé.</p>'}</section>
       <section><div class="row between"><h2>Potentiel</h2>${chip(p.advice.level, p.confidence < 60 ? 'incomplet' : p.score + ' sur 100')}</div><p>${esc(p.advice.text)}</p>
@@ -238,7 +243,68 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       <div class="cols"><section><h2>En détail</h2><dl class="big">${line('Articles vendus', f.sold)}${line('Marge nette', pct(f.rate))}${line('Panier moyen', eur(f.basket))}${line('Temps pour vendre', f.avgDays === null ? '?' : Math.round(f.avgDays) + ' jours')}${line('À garder pour l\'Urssaf', eur(f.charges))}${line(`Argent dans le stock, ${all.unitsHeld} pièces`, eur(all.capital))}</dl></section>
       <section><h2>Par boutique</h2><dl class="big">${live(S.accounts).map(a => { const r = f.byAccount[a.id] || { sold: 0, revenue: 0, net: 0 }; return line(`${esc(a.name)}<small>${r.sold} vendu${r.sold > 1 ? 's' : ''}, ${eur(r.revenue)}</small>`, eur(r.net)); }).join('')}</dl></section></div>
       <h2>Filtrer</h2><div class="filters"><select data-filter="moneyAccount" aria-label="Boutique">${accOpts(ui.moneyAccount, 'Toutes les boutiques')}</select><select data-filter="moneyCat" aria-label="Catégorie">${opts(Object.fromEntries(C.CATEGORIES.map(c => [c, c])), ui.moneyCat, 'Toutes catégories')}</select><select data-filter="moneyOrigin" aria-label="Origine">${opts(C.ORIGINS, ui.moneyOrigin, 'Toutes origines')}</select></div>
-      <button class="btn" data-act="csv-items">Exporter en CSV</button>`;
+      <div class="row wrap"><button class="btn primary" data-act="tab" data-v="compta">Ouvrir la compta</button><button class="btn" data-act="csv-items">Exporter les articles</button></div>`;
+  }
+
+  /* ---------- Compta ---------- */
+  function viewBooks() {
+    const r = C.accounting(live(S.items), S.settings, ui.year, ui.step), t = k => r.reduce((a, x) => a + x[k], 0), name = x => ui.step === 'trimestre' ? `Trimestre ${x.from / 3 + 1}` : MONTHS[x.from];
+    const used = r.filter(x => x.revenue || x.purchases || x.refunds || x.fees);
+    return `${sub2('Compta', 'argent', 'Argent')}
+      <div class="row between year"><button class="round" data-act="year" data-v="-1" aria-label="Année précédente">‹</button><h2>${ui.year}</h2><button class="round" data-act="year" data-v="1" aria-label="Année suivante">›</button></div>
+      <div class="seg" role="group" aria-label="Découpage">${[['mois', 'Par mois'], ['trimestre', 'Par trimestre']].map(([k, v]) => `<button data-act="step" data-v="${k}" aria-pressed="${ui.step === k}">${v}</button>`).join('')}</div>
+      <section><h2>À déclarer sur l'année</h2><p class="net">${eur(C.round2(t('revenue')))}</p><p class="muted">Ventes encaissées, sans tes affaires personnelles. Urssaf estimée : ${eur(C.round2(t('charges')))}.</p></section>
+      ${used.length ? used.map(x => `<section><h2>${name(x)}</h2><dl><dt>${x.sales} vente${x.sales > 1 ? 's' : ''}</dt><dd>${eur(x.revenue)}</dd><dt>Achats</dt><dd>${eur(x.purchases ? -x.purchases : 0)}</dd>${x.fees ? `<dt>Frais</dt><dd>${eur(-x.fees)}</dd>` : ''}<dt>Urssaf estimée</dt><dd>${eur(x.charges ? -x.charges : 0)}</dd>${x.refunds ? `<dt>Remboursé, non compté</dt><dd>${eur(x.refunds)}</dd>` : ''}<dt class="sum">Reste</dt><dd class="sum ${x.left < 0 ? 'neg' : ''}">${eur(x.left)}</dd></dl></section>`).join('') : '<p class="muted">Rien cette année.</p>'}
+      <div class="row wrap"><button class="btn primary" data-act="csv-sales">Livre des recettes</button><button class="btn" data-act="csv-buys">Registre des achats</button></div>
+      <p class="muted small">Aide au suivi, pas un conseil fiscal. Compare avec tes relevés avant de déclarer.</p>`;
+  }
+  const sub2 = (title, back, label) => `<header class="item"><button class="round" data-act="tab" data-v="${back}" aria-label="Retour à ${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div><h1>${title}</h1></div></header>`;
+
+  /* ---------- Colis ---------- */
+  function viewParcels() {
+    const all = C.shipments(live(S.items), Date.now()), l = all.filter(p => p.state === ui.parcel), n = k => all.filter(p => p.state === k).length;
+    return `${sub2('Colis', 'jour', 'Aujourd\'hui')}
+      <div class="seg" role="group" aria-label="État des colis">${Object.entries(C.SHIP).map(([k, v]) => `<button data-act="parcel" data-v="${k}" aria-pressed="${ui.parcel === k}">${v}${n(k) ? ` ${n(k)}` : ''}</button>`).join('')}</div>
+      ${l.length ? `<ul class="parcels">${l.map(p => { const i = p.item, s = p.sale, d = `data-id="${i.id}" data-sale="${s.id}"`, proof = live(S.photos).filter(x => x.itemId === i.id && x.kind === 'preuve' && x.saleId === s.id).length;
+        return `<li><button class="go" data-act="open" data-id="${i.id}">${pic(i.id, 'mini-pic')}<span>${esc(i.title || 'Sans titre')}<small>${[i.sku, i.location].filter(Boolean).map(esc).join(', ') || 'Emplacement non noté'}</small></span></button>
+          <p class="row between">${p.state === 'a_envoyer' ? chip(p.level, p.label) : `<span class="muted">${p.state === 'envoye' ? 'Envoyé' : 'Terminé'}${s.ship.sentAt ? ' le ' + day(s.ship.sentAt) : ''}${s.ship.track ? ', suivi ' + esc(s.ship.track) : ''}</span>`}<span class="muted">${eur(C.num(s.price))}${s.buyer ? `, ${esc(s.buyer)}` : ''}</span></p>
+          <div class="row wrap">${p.state === 'a_envoyer' ? `<button class="btn small primary" data-act="sent" ${d}>Envoyé</button>` : p.state === 'envoye' ? `<button class="btn small primary" data-act="done" ${d}>Terminé</button>` : ''}
+          ${p.state !== 'termine' ? `<label class="btn small file">Photo du colis${proof ? ` ${proof}` : ''}<input type="file" accept="image/*" multiple data-upload="preuve" data-item="${i.id}" data-for="${s.id}"></label><button class="btn small" data-act="parcel-msg" ${d}>Copier message</button>` : ''}</div></li>`; }).join('')}</ul>` : `<p class="muted void">${ui.parcel === 'a_envoyer' ? 'Aucun colis en attente. Ils arrivent ici quand tu marques une vente.' : 'Rien ici.'}</p>`}`;
+  }
+
+  /* ---------- Messages ---------- */
+  const texts = kind => live(S.texts).filter(t => t.kind === kind).sort((a, b) => (b.uses || 0) - (a.uses || 0) || rankText(a) - rankText(b));
+  const rankText = t => { const k = C.DEFAULT_TEXTS.findIndex(x => x.id === t.id); return k < 0 ? 99 : k; };
+  const itemOpts = sel => opts(Object.fromEntries(live(S.items).filter(i => ACTIVE.includes(i.status) || i.id === sel).sort((a, b) => (b.status === 'publie') - (a.status === 'publie')).map(i => [i.id, i.title || 'Sans titre'])), sel, 'Choisir un article');
+  function offerBox() {
+    const i = itemOf(ui.msgItem); if (!i) return '<p class="muted">Choisis un article pour répondre à une offre.</p>';
+    const r = C.offerReply(i, ui.offer, accOf(i.accountId), S.settings, ui.last), min = C.minPrice(i, accOf(i.accountId), S.settings);
+    if (!r) return `<p class="muted">${C.num(i.targetPrice) === null ? 'Cet article n\'a pas de prix.' : `Prix ${price(C.num(i.targetPrice))}, minimum ${price(min)}${C.num(i.minPrice) === null ? ' conseillé' : ''}. Écris l'offre reçue.`}</p>`;
+    const lab = { accepte: ['vert', 'Accepte'], contre: ['orange', 'Propose ' + price(r.price)], refuse: ['rouge', 'Garde ton prix'] }[r.action];
+    return `<div class="reply"><div class="row between">${chip(lab[0], lab[1])}<span class="muted">${r.net === null ? 'marge ?' : `net ${eur(r.net)}`}</span></div><p>${esc(r.text)}</p><button class="btn primary block" data-act="copy-offer">Copier la réponse</button></div>`;
+  }
+  function viewMessages() {
+    const i = itemOf(ui.msgItem), lot = ui.lot.map(itemOf).filter(x => x && !x.deleted), b = C.bundle(lot, live(S.accounts), S.settings, S.settings.lotPct);
+    return `${sub2('Messages', 'plus', 'Plus')}
+      <section><label class="f"><span>Article</span><select data-pick="msgItem">${itemOpts(ui.msgItem)}</select></label></section>
+      <section><h2>Réponse à une offre</h2><div class="fields"><label class="f"><span>Offre reçue, en €</span><input id="offer" inputmode="decimal" value="${esc(ui.offer)}" placeholder="10"></label><label class="check"><input type="checkbox" data-last${ui.last ? ' checked' : ''}><span>Dernier prix</span></label></div><div id="offer-box">${offerBox()}</div></section>
+      <section><div class="row between"><h2>Lot de plusieurs articles</h2><button class="link" data-act="lot">Choisir</button></div>${b ? `<div class="reply"><p>${lot.map(x => esc(x.title)).join(', ')}</p><dl><dt>Prix séparés</dt><dd>${eur(b.total)}</dd><dt>Minimum du lot</dt><dd>${eur(b.min)}</dd><dt class="sum">Prix du lot</dt><dd class="sum">${eur(b.price)}</dd></dl><p class="muted">Net ${eur(b.net)}, remise réglée à ${S.settings.lotPct} %.</p><button class="btn primary block" data-act="copy-lot">Copier la proposition</button></div>` : '<p class="muted">Choisis au moins deux articles.</p>'}</section>
+      <section><div class="row between"><h2>Réponses rapides</h2><button class="link" data-act="text-edit" data-kind="reponse">Ajouter</button></div>
+      <ul class="replies">${texts('reponse').map(t => { const f = C.fillText(t.text, i); return `<li><button data-act="copy-text" data-id="${t.id}"><strong>${esc(t.name)}</strong><span>${esc(f.text)}</span>${f.missing.length ? `<em>${i ? 'Manque sur la fiche' : 'Choisis un article pour remplir'} : ${f.missing.map(esc).join(', ')}</em>` : ''}</button><button class="link" data-act="text-edit" data-id="${t.id}">Modifier</button></li>`; }).join('')}</ul></section>`;
+  }
+
+  /* ---------- Modèles ---------- */
+  function viewTemplates() {
+    const l = texts('modele');
+    return `${sub2('Modèles', 'plus', 'Plus')}<p class="muted">Un modèle garde catégorie, état, matière, prix et texte. Écris {taille} ou {couleur} : l'appli met la valeur de chaque article.</p>
+      ${l.length ? `<ul class="replies">${l.map(t => `<li><button data-act="from-tpl" data-id="${t.id}"><strong>${esc(t.name)}</strong><span>${esc(t.title || '')}</span><em>Créer un article avec</em></button><button class="link" data-act="text-edit" data-id="${t.id}">Modifier</button></li>`).join('')}</ul>` : '<p class="muted void">Aucun modèle. Ouvre un article, onglet Annonce, puis « Garder comme modèle ».</p>'}`;
+  }
+  async function editText(id, kind) {
+    const t = S.texts.find(x => x.id === id) || { id: uid(), kind, name: '', text: '', uses: 0 }, tpl = t.kind === 'modele'; let out = null, del = false;
+    const p = dialog(`<h2>${id ? 'Modifier' : 'Nouvelle réponse'}</h2><div class="fields"><label class="f wide"><span>Nom</span><input name="name" required value="${esc(t.name)}"></label>${tpl ? `<label class="f wide"><span>Titre de l'annonce</span><input name="title" value="${esc(t.title)}"></label>` : ''}<label class="f wide"><span>Texte</span><textarea name="text" rows="6" required>${esc(t.text)}</textarea></label></div><p class="muted">Mots remplis seuls : ${Object.keys(C.VARS).map(v => `{${v}}`).join(' ')}</p><div class="row end">${id ? '<button value="del" class="btn danger">Supprimer</button>' : ''}<button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Enregistrer</button></div>`, fd => { out = { ...t, name: fd.get('name').trim(), text: fd.get('text').trim(), ...(tpl ? { title: fd.get('title').trim() } : {}) }; });
+    const ok = await p; del = $('#dialog').returnValue === 'del';
+    if (ok && out) { await save('texts', out); keepScroll(render); toast('Enregistré'); }
+    else if (del) { await save('texts', { ...t, deleted: true }); keepScroll(render); toast('Supprimé', async () => { await save('texts', { ...t, deleted: false }); keepScroll(render); }); }
   }
 
   /* ---------- Boutiques ---------- */
@@ -275,21 +341,31 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
 
   /* ---------- Plus : sauvegarde, réglages, journal ---------- */
-  const EVENTS = { cree: 'Créé', statut: 'Étape', publie: 'Publié', retire: 'Retiré', vendu: 'Vendu', rembourse: 'Remboursé', litige: 'Litige', archive: 'Archivé', supprime: 'Supprimé', prix: 'Prix changé' };
+  const EVENTS = { cree: 'Créé', statut: 'Étape', publie: 'Publié', retire: 'Retiré', vendu: 'Vendu', rembourse: 'Remboursé', litige: 'Litige', archive: 'Archivé', supprime: 'Supprimé', prix: 'Prix changé', envoye: 'Colis envoyé' };
   const journal = () => live(S.events).filter(e => !ui.jAccount || e.accountId === ui.jAccount).sort((a, b) => b.at - a.at);
+  const demoOn = () => S.items.some(i => i.demo && !i.deleted);
   function viewMore() {
-    const s = S.settings, j = journal(), n = (l, k, h) => `<label class="f"><span>${l}</span><input data-set="${k}" inputmode="decimal" value="${esc(s[k].toString().replace('.', ','))}">${h ? `<small>${h}</small>` : ''}</label>`;
-    return `<header class="page row between"><h1>Plus</h1><button class="btn" data-act="tab" data-v="boutiques">Mes boutiques</button></header>
-      <section><h2>Apparence</h2><div class="seg" role="group" aria-label="Apparence">${[['sombre', 'Sombre'], ['clair', 'Clair'], ['auto', 'Auto']].map(([k, v]) => `<button data-act="theme" data-v="${k}" aria-pressed="${(s.theme || 'sombre') === k}">${v}</button>`).join('')}</div></section>
+    const s = S.settings, n = C.shipments(live(S.items), Date.now()).filter(p => p.state === 'a_envoyer').length;
+    const row = (v, label, sub) => `<li><button data-act="tab" data-v="${v}"><span><strong>${label}</strong><small>${sub}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></li>`;
+    return `<header class="page"><h1>Plus</h1></header>
+      <ul class="menu">${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
       <section><h2>Sauvegarde et iPhone</h2><p>Chaque appareil garde ses propres données. Pour passer du PC à l'iPhone, enregistre le fichier ici puis ouvre-le là-bas. La version la plus récente de chaque fiche gagne.</p>
         <p class="muted">${s.lastBackupAt ? `Dernière sauvegarde le ${day(s.lastBackupAt)} à ${hour(s.lastBackupAt)}.` : 'Aucune sauvegarde pour l\'instant.'}</p>
         <div class="row wrap"><button class="btn primary" data-act="backup">Sauvegarder</button><label class="btn file">Ouvrir une sauvegarde<input type="file" accept=".json,application/json" data-import></label></div></section>
-      <section><h2>Réglages</h2><div class="fields three">${n('Urssaf, en %', 'urssaf', '12,3 % pour la vente en 2026')}${n('Formation, en %', 'cfp')}${n('Emballage par envoi, en €', 'packaging')}${n('Marge minimum, ×', 'minMultiple')}${n('Annonce morte après, en jours', 'deadDays')}${n('Rappel de sauvegarde, en jours', 'backupEveryDays')}</div>
+      ${demoOn() ? '<button class="btn danger" data-act="demo-del">Effacer l\'exemple</button>' : ''}<p class="muted small">Version ${VERSION}. L'appli ne se connecte à aucun compte.</p>`;
+  }
+  function viewSettings() {
+    const s = S.settings, n = (l, k, h) => `<label class="f"><span>${l}</span><input data-set="${k}" inputmode="decimal" value="${esc((s[k] ?? '').toString().replace('.', ','))}">${h ? `<small>${h}</small>` : ''}</label>`;
+    return `${sub2('Réglages', 'plus', 'Plus')}
+      <section><h2>Apparence</h2><div class="seg" role="group" aria-label="Apparence">${[['sombre', 'Sombre'], ['clair', 'Clair'], ['auto', 'Auto']].map(([k, v]) => `<button data-act="theme" data-v="${k}" aria-pressed="${(s.theme || 'sombre') === k}">${v}</button>`).join('')}</div></section>
+      <section><h2>Argent</h2><div class="fields three">${n('Urssaf, en %', 'urssaf', '12,3 % pour la vente en 2026')}${n('Formation, en %', 'cfp')}${n('Emballage par envoi, en €', 'packaging')}${n('Marge minimum, ×', 'minMultiple')}${n('Remise sur un lot, en %', 'lotPct')}</div>
         <label class="check"><input type="checkbox" data-set="liberatoire"${s.liberatoire ? ' checked' : ''}><span>Versement libératoire de l'impôt, 1 % en plus</span></label></section>
-      <section><div class="row between"><h2>Journal</h2><button class="btn small" data-act="csv-log">Exporter en CSV</button></div>
-        <select data-filter="jAccount" aria-label="Boutique">${accOpts(ui.jAccount, 'Toutes les boutiques')}</select>
-        ${j.length ? `<ul class="log">${j.slice(0, 100).map(e => `<li><time>${day(e.at)} ${hour(e.at)}</time><span><b>${EVENTS[e.type] || esc(e.type)}</b> ${esc(e.title || 'Sans titre')}<small>${esc([e.before && e.after && e.before !== e.after ? `${e.before}, puis ${e.after}` : '', e.reason].filter(Boolean).join('. '))}</small></span></li>`).join('')}</ul>${j.length > 100 ? `<p class="muted">Les 100 dernières sur ${j.length}. Le CSV contient tout.</p>` : ''}` : '<p class="muted">Vide pour l\'instant.</p>'}</section>
-      ${S.items.some(i => i.demo && !i.deleted) ? '<button class="btn danger" data-act="demo-del">Effacer l\'exemple</button>' : ''}`;
+      <section><h2>Délais</h2><div class="fields three">${n('Jours pour envoyer', 'shipDays', 'Compare avec la date de la plateforme')}${n('Annonce morte après, en jours', 'deadDays')}${n('Rappel de sauvegarde, en jours', 'backupEveryDays')}</div></section>`;
+  }
+  function viewLog() {
+    const j = journal();
+    return `${sub2('Journal', 'plus', 'Plus')}<div class="filters"><select data-filter="jAccount" aria-label="Boutique">${accOpts(ui.jAccount, 'Toutes les boutiques')}</select><button class="btn" data-act="csv-log">Exporter en CSV</button></div>
+        ${j.length ? `<ul class="log">${j.slice(0, 100).map(e => `<li><time>${day(e.at)} ${hour(e.at)}</time><span><b>${EVENTS[e.type] || esc(e.type)}</b> ${esc(e.title || 'Sans titre')}<small>${esc([e.before && e.after && e.before !== e.after ? `${e.before}, puis ${e.after}` : '', e.reason].filter(Boolean).join('. '))}</small></span></li>`).join('')}</ul>${j.length > 100 ? `<p class="muted">Les 100 dernières sur ${j.length}. Le CSV contient tout.</p>` : ''}` : '<p class="muted">Vide pour l\'instant.</p>'}`;
   }
 
   /* ---------- Fichiers ---------- */
@@ -307,7 +383,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     toast('Préparation de la sauvegarde');
     const blobs = [], keep = new Set(live(S.photos).map(p => p.id));
     for (const b of await DB.all('blobs')) if (keep.has(b.id)) blobs.push({ id: b.id, type: b.type, b64: await b64(b.data) });
-    const data = JSON.stringify({ app: 'qg-revente', version: 1, exportedAt: Date.now(), items: S.items, accounts: S.accounts, events: S.events, photos: S.photos, settings: S.settings, blobs });
+    const data = JSON.stringify({ app: 'qg-revente', version: 1, exportedAt: Date.now(), items: S.items, accounts: S.accounts, events: S.events, photos: S.photos, texts: S.texts, settings: S.settings, blobs });
     const file = new File([data], `qg-revente-${iso(Date.now())}.json`, { type: 'application/json' });
     const go = await ask('Sauvegarde prête', `<p>${live(S.items).length} articles, ${blobs.length} photos, ${(file.size / 1e6).toFixed(1).replace('.', ',')} Mo. Garde le fichier dans un dossier privé.</p>`, 'Enregistrer le fichier');
     if (go && await deliver([file], file.name)) { S.settings.lastBackupAt = Date.now(); await saveSettings(); render(); toast('Sauvegarde créée'); }
@@ -318,24 +394,28 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     if (!await ask('Ouvrir cette sauvegarde ?', `<p>Elle date du ${day(d.exportedAt)} et contient ${(d.items || []).filter(i => !i.deleted).length} articles. Elle sera fusionnée avec cet appareil, rien n'est effacé.</p>`, 'Fusionner')) return;
     // Les 4 boutiques créées au premier lancement ont le même identifiant partout : pas de doublons.
     let n = 0;
-    for (const s of ['accounts', 'items', 'events', 'photos']) { const r = C.mergeRecords(S[s], Array.isArray(d[s]) ? d[s] : []); S[s] = r.all; await DB.putMany(s, r.changed); if (s === 'items') n = r.changed.length; }
+    for (const s of ['accounts', 'items', 'events', 'photos', 'texts']) { const r = C.mergeRecords(S[s], Array.isArray(d[s]) ? d[s] : []); S[s] = r.all; await DB.putMany(s, r.changed); if (s === 'items') n = r.changed.length; }
     const have = new Set((await DB.all('blobs')).map(b => b.id));
     for (const b of d.blobs || []) if (!have.has(b.id)) await DB.put('blobs', { id: b.id, type: /^image\/(jpeg|png|webp|gif|heic|heif)$/.test(b.type) ? b.type : 'image/jpeg', data: unb64(b.b64) });
     if (!S.settings.lastBackupAt && d.settings) { for (const k of Object.keys(C.DEFAULT_SETTINGS)) if (typeof d.settings[k] === typeof C.DEFAULT_SETTINGS[k]) S.settings[k] = d.settings[k]; await saveSettings(); }
     render(); toast(`${n} article${n > 1 ? 's' : ''} mis à jour`);
   }
-  async function upload(files, kind) {
-    const i = itemOf(ui.itemId); let ok = 0;
+  async function addPhotos(i, files, kind, saleId) {
+    let ok = 0;
     for (const f of files) {
       try {
         const id = uid(), used = live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce' && !!p.ia === (kind === 'ia')).map(p => p.slot);
         const r = kind === 'reelle' ? await Photo.clean(f) : kind === 'ia' ? await Photo.keep(f) : { data: await f.arrayBuffer(), type: f.type || 'image/jpeg' };
         await DB.put('blobs', { id, data: r.data, type: r.type });
-        await save('photos', { id, itemId: i.id, kind: kind === 'preuve' ? 'preuve' : 'annonce', ia: kind === 'ia', slot: kind !== 'preuve' ? (['face', 'trois_quarts', 'detail'].find(s => !used.includes(s)) || 'autre') : null, hash: r.hash || null, name: kind === 'preuve' ? f.name : '', createdAt: Date.now() });
+        await save('photos', { id, itemId: i.id, kind: kind === 'preuve' ? 'preuve' : 'annonce', ia: kind === 'ia', slot: kind !== 'preuve' ? (['face', 'trois_quarts', 'detail'].find(s => !used.includes(s)) || 'autre') : null, hash: r.hash || null, name: kind === 'preuve' ? (saleId ? 'Colis' : f.name) : '', ...(saleId ? { saleId } : {}), createdAt: Date.now() });
         ok++;
       } catch (e) { toast(e.message, null, true); }
     }
     if (ok && kind !== 'preuve' && i.ownPhotos) { i.ownPhotos = false; await save('items', i); }
+    return ok;
+  }
+  async function upload(files, kind, itemId, saleId) {
+    const i = itemOf(itemId || ui.itemId), ok = i ? await addPhotos(i, files, kind, saleId) : 0;
     keepScroll(render); if (ok) toast(kind === 'reelle' ? `${ok} photo${ok > 1 ? 's' : ''} nettoyée${ok > 1 ? 's' : ''}` : kind === 'ia' ? 'Photo IA ajoutée, compare-la avec l\'article' : 'Preuve ajoutée');
   }
   function claudePrompt(i) {
@@ -344,11 +424,11 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
 
   /* ---------- Actions ---------- */
-  const blank = () => { const a = live(S.accounts).find(x => x.status === 'actif') || live(S.accounts)[0]; return { id: uid(), status: 'brouillon', origin: 'occasion', accountId: a ? a.id : '', halal: 'doute', qty: 1, sales: [], checks: {}, season: [], createdAt: Date.now(), title: '' }; };
+  const blank = () => { const a = live(S.accounts).find(x => x.status === 'actif') || live(S.accounts)[0]; return { id: uid(), status: 'brouillon', origin: 'occasion', accountId: a ? a.id : '', halal: 'doute', qty: 1, sales: [], checks: {}, season: [], createdAt: Date.now(), title: '', sku: C.nextSku(live(S.items)) }; };
   const cur = () => itemOf(ui.itemId);
   const step = (status, msg, patch) => change(cur(), { status, ...patch }, 'statut', '', msg);
   const A = {
-    tab(b) { swap(() => { ui.tab = b.dataset.v; ui.itemId = null; }); },
+    tab(b) { swap(() => { ui.tab = b.dataset.v; ui.itemId = null; ui.sel = null; }); },
     sec(b) { ui.sec = b.dataset.v; render(); scrollTo(0, 0); },
     see() { ui.sec = 'controle'; render(); scrollTo(0, 0); $('#live .notes') && $('#live .notes').scrollIntoView({ block: 'nearest' }); },
     async theme(b) { S.settings.theme = b.dataset.v; applyTheme(); await saveSettings(); keepScroll(render); },
@@ -358,6 +438,11 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     status(b) { ui.status = b.dataset.v; render(); }, period(b) { ui.period = b.dataset.v; render(); },
     open(b) { ui.back = scrollY; const i = itemOf(b.dataset.id); swap(() => { ui.tab = 'articles'; ui.itemId = b.dataset.id; ui.sec = i && ['publie', 'pret', 'litige', 'vendu'].includes(i.status) ? 'controle' : 'fiche'; }); },
     back() { ui.itemId = null; render(); scrollTo(0, ui.back || 0); ui.back = 0; },
+    async add() {
+      const p = dialog('<h2>Ajouter</h2><div class="stack"><button value="one" class="btn primary">Un article</button><button value="many" class="btn">Plusieurs, depuis mes photos</button><button value="paste" class="btn">Coller depuis Vinted</button><button value="cancel" class="btn quiet">Retour</button></div>');
+      await p; const v = $('#dialog').returnValue;
+      if (v === 'one') A.new(); else if (v === 'many') addMany(); else if (v === 'paste') pasteStats();
+    },
     async new() { const i = blank(); await save('items', i); await log('cree', i); ui.tab = 'articles'; ui.itemId = i.id; ui.sec = 'fiche'; ui.back = 0; render(); scrollTo(0, 0); $('[data-k=title]').focus(); },
     async month(b) { const i = cur(), v = b.dataset.v; let s = new Set(i.season || []); if (v === 'all') s = s.size === 12 ? new Set() : new Set(MONTHS.map((_, k) => k + 1)); else s.has(+v) ? s.delete(+v) : s.add(+v); i.season = [...s].sort((x, y) => x - y); await save('items', i); keepScroll(render); },
     'to-sourcing': () => step('sourcing', 'Passé en sourcing'), 'to-draft': () => step('brouillon', 'Passé en brouillon'),
@@ -368,17 +453,17 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       const i = cur(), x = ctx(), r = C.readiness(i, x), a = accOf(i.accountId), t = a ? C.timing(a, x.events, x.now) : { blocks: [], warnings: [] }, b = [...r.blocks, ...t.blocks], w = [...r.warnings, ...t.warnings];
       if (b.length) return ask('Pas encore', list(b, 'rouge'), 'Compris');
       if (!await ask('Annonce mise en ligne ?', `<p>Confirme seulement si elle est déjà publiée sur ${esc(a.name)}.</p>${list(w, 'orange')}`, 'Oui, publiée')) return;
-      change(i, { status: 'publie', publishedAt: Date.now(), views: null, favs: null, statsAt: null }, 'publie', eur(C.num(i.targetPrice)), 'Publié, le minuteur démarre');
+      change(i, { status: 'publie', publishedAt: Date.now(), views: null, favs: null, statsAt: null, relist: false }, 'publie', eur(C.num(i.targetPrice)), 'Publié, le minuteur démarre');
     },
     async sell() {
       const i = cur(); let sale;
-      await dialog(`<h2>Vente</h2><div class="fields"><label class="f"><span>Prix encaissé</span><input name="price" inputmode="decimal" required value="${esc((i.targetPrice ?? '').toString().replace('.', ','))}"></label><label class="f"><span>Frais à ta charge</span><input name="fees" inputmode="decimal" value="0"></label><label class="f"><span>Date</span><input type="date" name="date" value="${iso(Date.now())}"></label></div><p class="err" hidden>Écris un prix, par exemple 14,50.</p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Enregistrer</button></div>`, fd => {
+      await dialog(`<h2>Vente</h2><div class="fields"><label class="f"><span>Prix encaissé</span><input name="price" inputmode="decimal" required value="${esc((i.targetPrice ?? '').toString().replace('.', ','))}"></label><label class="f"><span>Frais à ta charge</span><input name="fees" inputmode="decimal" value="0"></label><label class="f"><span>Date</span><input type="date" name="date" value="${iso(Date.now())}"></label><label class="f"><span>À envoyer avant le</span><input type="date" name="limit" value="${iso(Date.now() + S.settings.shipDays * C.DAY)}"></label><label class="f wide"><span>Acheteur, facultatif</span><input name="buyer" autocomplete="off"></label></div><label class="check"><input type="checkbox" name="hand"><span>Remis en main propre ou déjà envoyé</span></label><p class="muted">Vérifie la date limite sur la plateforme.</p><p class="err" hidden>Écris un prix, par exemple 14,50.</p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Enregistrer</button></div>`, fd => {
         const p = C.num(fd.get('price')); if (p === null || p < 0) { $('#dialog .err').hidden = false; return false; }
-        sale = { id: uid(), price: p, fees: C.num(fd.get('fees')) || 0, date: fd.get('date') === iso(Date.now()) ? Date.now() : fromIso(fd.get('date')) || Date.now(), listedAt: i.publishedAt || null, accountId: i.accountId };
+        sale = { id: uid(), price: p, fees: C.num(fd.get('fees')) || 0, date: fd.get('date') === iso(Date.now()) ? Date.now() : fromIso(fd.get('date')) || Date.now(), listedAt: i.publishedAt || null, accountId: i.accountId, buyer: (fd.get('buyer') || '').trim(), ship: { state: fd.get('hand') ? 'termine' : 'a_envoyer', deadline: fromIso(fd.get('limit')) } };
       });
       if (!sale) return;
-      const n = { ...i, sales: [...(i.sales || []), sale] }, left = C.remaining(n);
-      change(i, { sales: n.sales, status: left ? 'publie' : 'vendu' }, 'vendu', eur(sale.price), left ? `Vendu, il en reste ${left}` : 'Vendu');
+      const n = { ...i, sales: [...(i.sales || []), sale] }, left = C.remaining(n), again = left && C.closesAfterSale(accOf(i.accountId));
+      change(i, { sales: n.sales, status: again ? 'pret' : left ? 'publie' : 'vendu', relist: !!again, ...(again ? { publishedAt: null } : {}) }, 'vendu', eur(sale.price), again ? `Vendu, remets l'annonce : il en reste ${left}` : left ? `Vendu, il en reste ${left}` : 'Vendu');
     },
     async refund(b) {
       const i = cur(); let mode;
@@ -395,14 +480,14 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     },
     dispute: () => change(cur(), { status: 'litige' }, 'litige', '', 'Litige ouvert'),
     settle() { const i = cur(); change(i, { status: C.remaining(i) ? 'publie' : 'vendu' }, 'statut', 'Litige réglé', 'Litige réglé'); },
-    async 'copy-item'() { const o = cur(), i = { ...structuredClone(o), id: uid(), status: 'brouillon', sales: [], publishedAt: null, statsAt: null, views: null, favs: null, previous: null, redone: 0, ownPhotos: false, createdAt: Date.now(), title: (o.title || '') + ' copie' }; delete i.demo; await save('items', i); await log('cree', i, 'Copie de ' + o.title); ui.itemId = i.id; render(); scrollTo(0, 0); toast('Copie créée, sans les photos'); },
+    async 'copy-item'() { const o = cur(), i = { ...structuredClone(o), id: uid(), status: 'brouillon', sales: [], publishedAt: null, statsAt: null, views: null, favs: null, previous: null, redone: 0, relist: false, ownPhotos: false, createdAt: Date.now(), title: (o.title || '') + ' copie', sku: C.nextSku(live(S.items)) }; delete i.demo; await save('items', i); await log('cree', i, 'Copie de ' + o.title); ui.itemId = i.id; render(); scrollTo(0, 0); toast('Copie créée, sans les photos'); },
     archive: () => change(cur(), { status: 'archive' }, 'archive', '', 'Archivé'),
     async delete() { const i = cur(); if (!await ask('Supprimer cet article ?', '<p>Il disparaît des listes et des calculs. Pour garder l\'historique des ventes, archive-le plutôt.</p>', 'Supprimer', true)) return; ui.itemId = null; change(i, { deleted: true }, 'supprime', '', 'Article supprimé'); },
     async describe() { const i = cur(); if ((i.description || '').trim() && !await ask('Remplacer la description ?', '<p>Le texte actuel sera remplacé.</p>', 'Remplacer')) return; i.description = C.buildDescription(i, S.photos); await save('items', i); keepScroll(render); },
     prompt: () => copy(claudePrompt(cur()), 'Texte pour Claude'),
     'copy-title': () => copy(cur().title || '', 'Titre'), 'copy-desc': () => copy([cur().description, cur().hashtags].filter(Boolean).join('\n\n'), 'Description'),
     async 'share-photos'() {
-      const i = cur(), order = Object.keys(C.PHOTO_SLOTS), l = live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce').sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot));
+      const i = cur(), order = Object.keys(C.PHOTO_SLOTS), l = live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce').sort((a, b) => !!a.ia - !!b.ia || order.indexOf(a.slot) - order.indexOf(b.slot));
       if (!l.length) return toast('Aucune photo sur cette fiche.', null, true);
       const files = []; for (const [n, p] of l.entries()) { const b = await DB.get('blobs', p.id); if (b) files.push(new File([b.data], `${C.slug(i.title)}-${n + 1}.${b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: b.type })); }
       deliver(files, i.title);
@@ -411,9 +496,66 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     shop: b => shopDialog(b.dataset.id), 'shop-new': () => shopDialog(), backup,
     'csv-log': () => csv('journal.csv', [['Date', 'Boutique', 'Action', 'Article', 'Motif', 'Avant', 'Après'], ...journal().map(e => [new Date(e.at).toLocaleString('fr-FR'), (accOf(e.accountId) || {}).name, EVENTS[e.type] || e.type, e.title, e.reason, e.before, e.after])]),
     'csv-items': () => csv('articles.csv', [['Titre', 'Boutique', 'Statut', 'Origine', 'Catégorie', 'Quantité', 'Reste', 'Coût unitaire', 'Prix visé', 'Marge nette', 'Ventes', 'Net réel'], ...live(S.items).map(i => { const a = accOf(i.accountId), m = C.margin(i, i.targetPrice, a, S.settings), z = v => v === null || v === undefined ? '' : C.round2(v).toString().replace('.', ','); const f = C.finance([i], live(S.accounts), S.settings); return [i.title, a && a.name, C.STATUSES[i.status], C.ORIGINS[i.origin], i.category, C.quantity(i), C.remaining(i), z(C.unitCost(i)), z(C.num(i.targetPrice)), z(m && m.net), z(f.revenue), z(f.net)]; })]),
+    select() { ui.sel = ui.sel ? null : new Set(); keepScroll(render); },
+    pick(b) { const id = b.dataset.id; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); keepScroll(render); },
+    'sel-all'() { const l = filtered().map(i => i.id); ui.sel = new Set(ui.sel.size === l.length ? [] : l); keepScroll(render); },
+    bulk: bulkEdit,
+    async 'use-price'(b) { const i = cur(), v = +b.dataset.v; if (i.status === 'publie') await log('prix', i, 'Prix conseillé', eur(C.num(i.targetPrice)), eur(v)); i.targetPrice = v; await save('items', i); keepScroll(render); toast('Prix changé'); },
+    answer() { ui.msgItem = ui.itemId; ui.offer = ''; ui.last = false; A.tab({ dataset: { v: 'messages' } }); },
+    'copy-offer'() { const i = itemOf(ui.msgItem), r = C.offerReply(i, ui.offer, accOf(i.accountId), S.settings, ui.last); if (r) copy(r.text, 'Message'); },
+    'copy-lot'() { const b = C.bundle(ui.lot.map(itemOf).filter(Boolean), live(S.accounts), S.settings, S.settings.lotPct); if (b) copy(b.text, 'Message'); },
+    async lot() { const l = live(S.items).filter(i => ['publie', 'pret'].includes(i.status) && C.num(i.targetPrice) !== null); if (l.length < 2) return ask('Pas assez d\'articles', '<p>Il faut au moins deux articles prêts ou publiés avec un prix.</p>', 'Compris'); await dialog(`<h2>Articles du lot</h2>${l.map(i => `<label class="check"><input type="checkbox" name="l" value="${i.id}"${ui.lot.includes(i.id) ? ' checked' : ''}><span>${esc(i.title)}, ${price(C.num(i.targetPrice))}</span></label>`).join('')}<div class="row end"><button value="cancel" class="btn">Retour</button><button value="ok" class="btn primary">Calculer</button></div>`, fd => { ui.lot = fd.getAll('l'); }); keepScroll(render); },
+    async 'copy-text'(b) { const t = S.texts.find(x => x.id === b.dataset.id), f = C.fillText(t.text, itemOf(ui.msgItem)); await copy(f.text, f.missing.length ? 'Texte à compléter' : 'Message'); t.uses = (t.uses || 0) + 1; save('texts', t); },
+    'text-edit': b => editText(b.dataset.id, b.dataset.kind),
+    async 'save-tpl'() { const i = cur(); let name = null; await dialog(`<h2>Garder comme modèle</h2><label class="f"><span>Nom du modèle</span><input name="name" required value="${esc(i.subcategory || i.category || i.title)}"></label><p class="muted">Garde la catégorie, l'état, la matière, les prix et le texte. Pas les photos.</p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Garder</button></div>`, fd => { name = fd.get('name').trim(); }); if (!name) return;
+      // La taille et la couleur changent d'un article à l'autre : elles deviennent des mots à remplir.
+      const v = t => ['size', 'color'].reduce((a, k) => (i[k] || '').trim().length > 1 ? a.split(i[k].trim()).join(`{${k === 'size' ? 'taille' : 'couleur'}}`) : a, t || '').replace(i.size && i.size.trim().length === 1 ? new RegExp(`(taille\\s*:?\\s*)${i.size.trim().replace(/[^a-z0-9]/gi, '')}\\b`, 'gi') : /$^/, '$1{taille}');
+      const f = {}; C.TEMPLATE_FIELDS.forEach(k => { if (!['size', 'color'].includes(k) && i[k] !== undefined && i[k] !== null && i[k] !== '') f[k] = i[k]; });
+      await save('texts', { id: uid(), kind: 'modele', name, title: v(i.title), text: v(i.description), hashtags: i.hashtags || '', fields: f, uses: 0 }); toast('Modèle gardé'); },
+    async 'use-tpl'() { const l = texts('modele'), i = cur(); if (!l.length) return ask('Aucun modèle', '<p>Remplis un article, puis touche « Garder comme modèle ».</p>', 'Compris'); let id = null; await dialog(`<h2>Appliquer un modèle</h2><label class="f"><span>Modèle</span><select name="t">${opts(Object.fromEntries(l.map(t => [t.id, t.name])))}</select></label>${(i.description || '').trim() ? '<p class="muted">La description actuelle sera remplacée.</p>' : ''}<div class="row end"><button value="cancel" class="btn">Retour</button><button value="ok" class="btn primary">Appliquer</button></div>`, fd => { id = fd.get('t'); }); if (!id) return; const old = structuredClone(i), t = l.find(x => x.id === id); await save('items', C.applyTemplate(i, t)); t.uses++; await save('texts', t); keepScroll(render); toast('Modèle appliqué', async () => { await save('items', old); keepScroll(render); }); },
+    async 'from-tpl'(b) { const t = S.texts.find(x => x.id === b.dataset.id), i = C.applyTemplate({ ...blank(), accountId: '', condition: '' }, t); await save('items', i); await log('cree', i, 'Modèle ' + t.name); ui.tab = 'articles'; ui.itemId = i.id; ui.sec = 'fiche'; render(); scrollTo(0, 0); },
+    parcel(b) { ui.parcel = b.dataset.v; render(); }, step(b) { ui.step = b.dataset.v; keepScroll(render); }, year(b) { ui.year += +b.dataset.v; keepScroll(render); },
+    async sent(b) { const i = itemOf(b.dataset.id); let t = null; await dialog('<h2>Colis envoyé</h2><label class="f"><span>Numéro de suivi, facultatif</span><input name="t" autocomplete="off"></label><p class="muted">Pense à la photo du colis fermé avec son étiquette : elle te protège en cas de litige.</p><div class="row end"><button value="cancel" class="btn">Retour</button><button value="ok" class="btn primary">Envoyé</button></div>', fd => { t = fd.get('t').trim(); }); if (t === null) return; shipTo(i, b.dataset.sale, { state: 'envoye', track: t, sentAt: Date.now() }, 'Colis envoyé', t); },
+    done: b => shipTo(itemOf(b.dataset.id), b.dataset.sale, { state: 'termine' }, 'Vente terminée', ''),
+    'parcel-msg'(b) { const i = itemOf(b.dataset.id), s = i.sales.find(x => x.id === b.dataset.sale), t = S.texts.find(x => x.id === (s.ship.state === 'envoye' ? 'rep-envoye' : 'rep-merci') && !x.deleted); if (!t) return toast('Cette réponse a été supprimée dans Messages.', null, true); copy(C.fillText(t.text, i).text, 'Message'); },
+    'csv-sales'() { const r = []; live(S.items).filter(i => i.origin !== 'perso').forEach(i => (i.sales || []).forEach(s => { if (new Date(s.date).getFullYear() === ui.year) r.push([s, i]); })); r.sort((a, b) => a[0].date - b[0].date); const z = v => C.round2(C.num(v) || 0).toString().replace('.', ','); csv(`recettes-${ui.year}.csv`, [['Date', 'Numéro', 'Article', 'Acheteur', 'Boutique', 'Montant encaissé', 'Frais', 'Remboursé'], ...r.map(([s, i]) => [new Date(s.date).toLocaleDateString('fr-FR'), i.sku, i.title, s.buyer, (accOf(s.accountId || i.accountId) || {}).name, z(s.price), z(s.fees), s.refund ? 'oui' : 'non'])]); },
+    'csv-buys'() { const r = live(S.items).filter(i => i.origin !== 'perso' && !['idee', 'sourcing'].includes(i.status) && C.unitCost(i) !== null).map(i => [i.orderedAt || i.receivedAt || i.createdAt, i]).filter(([t]) => new Date(t).getFullYear() === ui.year).sort((a, b) => a[0] - b[0]); const z = v => C.round2(v).toString().replace('.', ','); csv(`achats-${ui.year}.csv`, [['Date', 'Numéro', 'Article', 'Fournisseur', 'Quantité', 'Prix unitaire', 'Frais', 'Total'], ...r.map(([t, i]) => [new Date(t).toLocaleDateString('fr-FR'), i.sku, i.title, i.source, C.quantity(i), z(C.num(i.buyPrice)), z(C.num(i.buyFees) || 0), z(C.unitCost(i) * C.quantity(i))])]); },
     demo: loadDemo,
     async 'demo-del'() { if (!await ask('Effacer l\'exemple ?', '<p>Seuls les articles de démonstration partent.</p>', 'Effacer', true)) return; const ids = new Set(S.items.filter(i => i.demo).map(i => i.id)); for (const i of S.items.filter(i => i.demo)) await save('items', { ...i, deleted: true }); for (const e of S.events.filter(e => ids.has(e.itemId))) await save('events', { ...e, deleted: true }); render(); toast('Exemple effacé'); }
   };
+  function shipTo(i, saleId, patch, msg, reason) { return change(i, { sales: i.sales.map(s => s.id === saleId ? { ...s, ship: { ...s.ship, ...patch } } : s) }, patch.state === 'envoye' ? 'envoye' : 'statut', reason || msg, msg); }
+  async function addMany() {
+    const l = texts('modele'); let o = null;
+    await dialog(`<h2>Plusieurs articles d'un coup</h2><p class="muted">Prends tes photos dans l'ordre, article par article. L'appli les découpe et crée les brouillons.</p><div class="fields"><label class="f"><span>Photos par article</span><input name="n" inputmode="numeric" value="4"></label><label class="f"><span>Boutique</span><select name="a">${accOpts(blank().accountId)}</select></label><label class="f"><span>Emplacement</span><input name="loc" placeholder="Étagère B2"></label><label class="f"><span>Modèle</span><select name="t">${opts(Object.fromEntries(l.map(t => [t.id, t.name])), '', 'Aucun')}</select></label><label class="f wide"><span>Photos</span><input type="file" name="f" accept="image/*" multiple required></label></div><p class="err" hidden></p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Créer</button></div>`, fd => {
+      const files = fd.getAll('f').filter(f => f.size), n = Math.round(C.num(fd.get('n')) || 0), e = $('#dialog .err');
+      if (n < 1 || !files.length || files.length % n) { e.hidden = false; e.textContent = n < 1 ? 'Écris le nombre de photos par article.' : !files.length ? 'Choisis tes photos.' : `${files.length} photos ne se divisent pas par ${n}. Il en manque ou il y en a trop.`; return false; }
+      o = { files, n, a: fd.get('a'), loc: fd.get('loc').trim(), t: l.find(t => t.id === fd.get('t')) };
+    });
+    if (!o) return; const total = o.files.length / o.n; let bad = 0;
+    for (let k = 0; k < total; k++) {
+      toast(`Article ${k + 1} sur ${total}`);
+      let i = { ...blank(), accountId: o.a, location: o.loc }; if (o.t) i = { ...C.applyTemplate({ ...i, condition: '' }, o.t), accountId: o.a };
+      await save('items', i); await log('cree', i, 'Ajout en lot');
+      if (await addPhotos(i, o.files.slice(k * o.n, (k + 1) * o.n), 'reelle') < o.n) bad++;
+    }
+    ui.tab = 'articles'; ui.itemId = null; ui.status = 'brouillon'; render(); scrollTo(0, 0); toast(`${total} brouillon${total > 1 ? 's' : ''} créé${total > 1 ? 's' : ''}${bad ? `, ${bad} avec une photo illisible` : ''}`, null, !!bad);
+  }
+  async function bulkEdit() {
+    const l = [...ui.sel].map(itemOf).filter(Boolean); let o = null;
+    await dialog(`<h2>Modifier ${l.length} article${l.length > 1 ? 's' : ''}</h2><p class="muted">Remplis seulement ce qui change.</p><div class="fields"><label class="f"><span>Prix, en %</span><input name="pct" placeholder="-10"></label><label class="f"><span>Emplacement</span><input name="loc"></label><label class="f"><span>Boutique</span><select name="acc">${accOpts('', 'Ne pas changer')}</select></label><label class="f"><span>État</span><select name="cond">${opts({ 'Très bon état': 'Très bon état', 'Bon état': 'Bon état', Satisfaisant: 'Satisfaisant' }, '', 'Ne pas changer')}</select></label></div><label class="check"><input type="checkbox" name="arch"><span>Archiver ces articles</span></label><p class="err" hidden>Écris un pourcentage entre -90 et 200.</p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Continuer</button></div>`, fd => {
+      const raw = fd.get('pct').replace(/[%\s]/g, '').replace(/[\u2212\u2013]/g, '-'), pct = raw ? C.num(raw) : null; if (raw && (pct === null || pct < -90 || pct > 200)) { $('#dialog .err').hidden = false; return false; }
+      o = { pct, loc: fd.get('loc').trim(), acc: fd.get('acc'), cond: fd.get('cond'), arch: !!fd.get('arch') };
+    });
+    if (!o) return; const prices = o.pct ? C.bulkPrice(l, o.pct) : [];
+    if (o.pct && !await ask('Nouveaux prix', `<ul class="notes">${prices.map(p => `<li>${esc(p.title || 'Sans titre')} : ${p.old === null ? 'pas de prix, inchangé' : `${price(p.old)} devient ${price(p.price)}${p.held ? ', ton minimum' : ''}`}</li>`).join('')}</ul><p class="muted">Change aussi les prix sur la plateforme.</p>`, 'Appliquer')) return;
+    const before = l.map(i => structuredClone(i)), logs = [];
+    for (const i of l) {
+      const p = prices.find(x => x.id === i.id), n = { ...i }; if (p && p.price !== null) n.targetPrice = p.price; if (o.loc) n.location = o.loc; if (o.acc) n.accountId = o.acc; if (o.cond) n.condition = o.cond; if (o.arch) n.status = 'archive';
+      await save('items', n); if (p && p.price !== null && p.price !== p.old) logs.push(await log('prix', n, 'Modification en lot', eur(p.old), eur(p.price))); if (o.arch) logs.push(await log('archive', n, 'Modification en lot'));
+    }
+    ui.sel = null; keepScroll(render);
+    toast(`${l.length} article${l.length > 1 ? 's' : ''} modifié${l.length > 1 ? 's' : ''}`, async () => { for (const b of before) await save('items', b); for (const e of logs) { e.deleted = true; await save('events', e); } keepScroll(render); toast('Annulé'); });
+  }
   async function iaPrompt(slot) {
     const i = cur();
     if (!i.decor) { i.decor = C.nextDecor(i, S.items); i.decorAt = Date.now(); await save('items', i); keepScroll(render); }
@@ -448,10 +590,10 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const mk = o => ({ ...structuredClone(base), id: uid(), createdAt: n, ...o }), L = 'acc-leboncoin', V = 'acc-vinted', B = 'acc-boutique', src = { origin: 'neuf_stock' };
     const sale = (p, ago, pub) => ({ id: uid(), price: p, fees: 0, date: n - ago * d, listedAt: n - pub * d });
     const items = [
-      mk({ ...src, title: 'Brûle-encens en métal doré', category: 'Maison et décoration', accountId: L, status: 'publie', qty: 10, buyPrice: 4, buyFees: 2, targetPrice: 15, marketPrice: 16, demand: 'forte', season: [1, 2, 3], receivedAt: n - 40 * d, publishedAt: n - 22 * d, statsAt: n, views: 140, favs: 6, sales: [sale(15, 2, 22), sale(14, 12, 22), sale(15, 34, 45)], description: 'État : Neuf\nMatière : Métal\nDéfaut : aucun repéré' }),
-      mk({ ...src, title: 'Plateau rond en rotin 30 cm', category: 'Cuisine et table', accountId: B, status: 'commande', qty: 6, buyPrice: 5.5, buyFees: 9, targetPrice: 22, marketPrice: 24, demand: 'moyenne', orderedAt: n - 20 * d }),
-      mk({ title: 'Veste en jean bleu brut taille M', category: 'Vêtements', accountId: V, origin: 'perso', status: 'brouillon', condition: 'Très bon état', buyPrice: 0, targetPrice: 18, marketPrice: 20, demand: 'moyenne', season: [3, 4, 5, 9, 10], size: 'M', description: 'État : Très bon état\nTaille : M\nDéfaut : aucun repéré' }),
-      mk({ title: 'Sac banane en toile noire', category: 'Sacs et accessoires', accountId: V, status: 'brouillon', condition: 'Bon état', buyPrice: 3, buyFees: 0.5, targetPrice: 12, marketPrice: 13, demand: 'moyenne', season: [4, 5, 6, 7, 8], color: 'Noir', defects: 'petite marque au dos', description: 'État : Bon état\nCouleur : Noir\nDéfaut : petite marque au dos' })
+      mk({ ...src, title: 'Brûle-encens en métal doré', category: 'Maison et décoration', accountId: L, status: 'publie', qty: 10, buyPrice: 4, buyFees: 2, targetPrice: 15, minPrice: 12, sku: 'P001', location: 'Étagère B2', dimensions: '12 x 9 cm', marketPrice: 16, demand: 'forte', season: [1, 2, 3], receivedAt: n - 40 * d, publishedAt: n - 22 * d, statsAt: n, views: 140, favs: 6, sales: [{ ...sale(15, 2, 22), buyer: 'Exemple', ship: { state: 'a_envoyer', deadline: n + d } }, sale(14, 12, 22), sale(15, 34, 45)], description: 'État : Neuf\nMatière : Métal\nDéfaut : aucun repéré' }),
+      mk({ ...src, title: 'Plateau rond en rotin 30 cm', sku: 'P002', category: 'Cuisine et table', accountId: B, status: 'commande', qty: 6, buyPrice: 5.5, buyFees: 9, targetPrice: 22, marketPrice: 24, demand: 'moyenne', orderedAt: n - 20 * d }),
+      mk({ title: 'Veste en jean bleu brut taille M', sku: 'P003', category: 'Vêtements', accountId: V, origin: 'perso', status: 'brouillon', condition: 'Très bon état', buyPrice: 0, targetPrice: 18, marketPrice: 20, demand: 'moyenne', season: [3, 4, 5, 9, 10], size: 'M', description: 'État : Très bon état\nTaille : M\nDéfaut : aucun repéré' }),
+      mk({ title: 'Sac banane en toile noire', sku: 'P004', category: 'Sacs et accessoires', accountId: V, status: 'brouillon', condition: 'Bon état', buyPrice: 3, buyFees: 0.5, targetPrice: 12, marketPrice: 13, demand: 'moyenne', season: [4, 5, 6, 7, 8], color: 'Noir', defects: 'petite marque au dos', description: 'État : Bon état\nCouleur : Noir\nDéfaut : petite marque au dos' })
     ];
     for (const i of items) await save('items', i);
     for (const [i, ago] of [[items[0], 22]]) await save('events', { id: uid(), type: 'publie', at: n - ago * d, accountId: i.accountId, itemId: i.id, title: i.title, reason: '15,00 €', before: 'Prêt à publier', after: 'Publié' });
@@ -472,13 +614,15 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion:reduce)').matches) document.startViewTransition(go); else go();
   }
   function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
-  const VIEWS = { jour: viewDay, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore };
+  const wide = matchMedia('(min-width:960px)');
+  const VIEWS = { jour: viewDay, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog };
+  const PARENT = { colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus' };
   function render() {
-    view().innerHTML = VIEWS[ui.tab](); hydrate(view());
-    document.body.classList.toggle('in-item', !!$('.editor'));
-    document.querySelectorAll('nav [data-act=tab]').forEach(b => b.setAttribute('aria-current', b.dataset.v === ui.tab ? 'page' : 'false'));
+    view().innerHTML = VIEWS[ui.tab](); hydrate(view()); view().className = PARENT[ui.tab] && ui.tab !== 'boutiques' ? 'narrow' : '';
+    document.body.classList.toggle('in-item', !!$('#bar'));
+    document.querySelectorAll('nav [data-act=tab]').forEach(b => b.setAttribute('aria-current', b.dataset.v === ui.tab || (b.dataset.v === PARENT[ui.tab] && !wide.matches) ? 'page' : 'false'));
   }
-  const NUMERIC = new Set(['qty', 'buyPrice', 'buyFees', 'targetPrice', 'marketPrice', 'supplierDays', 'safetyDays', 'views', 'favs']);
+  const NUMERIC = new Set(['qty', 'minPrice', 'buyPrice', 'buyFees', 'targetPrice', 'marketPrice', 'supplierDays', 'safetyDays', 'views', 'favs']);
   const timers = new Map();
   function onField(el, done) {
     const i = cur(); if (!i) return;
@@ -489,6 +633,10 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       i[k] = v;
     }
     if (k === 'views' || k === 'favs') i.statsAt = Date.now();
+    // Un modèle laisse {taille} ou {couleur} : dès que la valeur est saisie, le titre et le texte se complètent.
+    if (done && k !== 'title' && Object.values(C.VARS).includes(k) && v) for (const f of ['title', 'description']) if ((i[f] || '').includes('{')) {
+      i[f] = C.fillText(i[f], { ...i, title: '' }).text; const e = $(`[data-k=${f}]`); if (e && e !== el) e.value = i[f]; if (f === 'title') $('#h-title').textContent = i.title;
+    }
     if (k === 'title') $('#h-title').textContent = v || 'Nouvel article';
     clearTimeout(timers.get(i.id)); timers.set(i.id, setTimeout(() => save('items', i), done ? 0 : 400));
     if (done && ['origin', 'halal'].includes(k)) keepScroll(render); else refreshLive();
@@ -496,16 +644,19 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b); } });
   document.addEventListener('input', e => {
     const t = e.target;
-    if (t.id === 'q') { ui.q = t.value; $('#rows').innerHTML = rows(); hydrate($('#rows')); }
+    if (t.id === 'offer') { ui.offer = t.value; $('#offer-box').innerHTML = offerBox(); }
+    else if (t.id === 'q') { ui.q = t.value; $('#rows').innerHTML = rows(); hydrate($('#rows')); }
     else if (t.dataset.k && t.tagName !== 'SELECT' && t.type !== 'checkbox') onField(t, false);
   });
   document.addEventListener('focusin', e => { const i = cur(); if (i && e.target.dataset.k === 'targetPrice') i.loggedPrice = C.num(i.targetPrice); });
   document.addEventListener('change', async e => {
     const t = e.target;
     if (t.dataset.k) onField(t, true);
+    else if (t.dataset.pick) { ui[t.dataset.pick] = t.value; keepScroll(render); }
+    else if ('last' in t.dataset) { ui.last = t.checked; $('#offer-box').innerHTML = offerBox(); }
     else if (t.dataset.filter) { ui[t.dataset.filter] = t.value; render(); }
     else if (t.dataset.slot) { const p = S.photos.find(x => x.id === t.dataset.slot); p.slot = t.value; await save('photos', p); refreshLive(); }
-    else if (t.dataset.upload) { const f = [...t.files]; t.value = ''; await upload(f, t.dataset.upload); }
+    else if (t.dataset.upload) { const f = [...t.files]; t.value = ''; await upload(f, t.dataset.upload, t.dataset.item, t.dataset.for); }
     else if ('import' in t.dataset) { const f = t.files[0]; t.value = ''; if (f) restore(f); }
     else if (t.dataset.set) { const k = t.dataset.set; S.settings[k] = t.type === 'checkbox' ? t.checked : Math.max(0, C.num(t.value) ?? C.DEFAULT_SETTINGS[k]); await saveSettings(); toast('Réglage enregistré'); }
   });
@@ -516,7 +667,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
 
   async function start() {
     ui.persistent = await DB.open();
-    for (const s of ['items', 'accounts', 'events', 'photos']) S[s] = await DB.all(s);
+    for (const s of ['items', 'accounts', 'events', 'photos', 'texts']) S[s] = await DB.all(s);
+    if (!S.texts.length) { S.texts = structuredClone(C.DEFAULT_TEXTS); await DB.putMany('texts', S.texts); }
     const st = await DB.get('kv', 'settings'); if (st) { Object.assign(S.settings, st); delete S.settings.id; }
     if (!S.accounts.length) {
       const base = { status: 'actif', quotaDay: 3, alertDay: 5, spacingHours: 3, maxDeletesDay: 2, feePct: null, feeFixed: null, updatedAt: 1 };

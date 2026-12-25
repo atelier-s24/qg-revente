@@ -1,6 +1,6 @@
 # QG Revente
 
-Mon tableau de bord de revente : stock, marges, rythme de publication, photos, contrôle des annonces et preuves. Marche sur iPhone, iPad et PC, même sans connexion.
+Mon tableau de bord de revente : stock, marges, rythme de publication, photos, contrôle des annonces, offres, messages, modèles, colis, compta et preuves. Marche sur iPhone, iPad et PC, même sans connexion.
 
 Ce dépôt contient seulement l'application vide. Les articles, les photos et les comptes restent dans l'appareil. Aucune clé, aucun mot de passe, aucun robot.
 

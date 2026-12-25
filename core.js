@@ -21,7 +21,7 @@
 
   const DEFAULT_SETTINGS = {
     urssaf: 12.3, cfp: 0.1, liberatoire: false, packaging: 0, minMultiple: 3,
-    deadDays: 14, backupEveryDays: 7, lastBackupAt: null, theme: 'sombre'
+    deadDays: 14, backupEveryDays: 7, lastBackupAt: null, theme: 'sombre', shipDays: 5, lotPct: 10
   };
 
   const num = v => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return Number.isFinite(n) ? n : null; };
@@ -236,6 +236,9 @@
     if (!ph.some(x => x.slot === 'face')) blocks.push('Photo de face manquante.');
     if (!ph.some(x => x.slot === 'trois_quarts')) blocks.push('Photo de trois quarts manquante.');
     if (ph.filter(x => !x.ia).length < 2) blocks.push('Ajoute au moins 2 photos réelles.');
+    const ia = ph.some(x => x.ia);
+    if (ia && ph.filter(x => !x.ia).length < 4) warnings.push('Avec des photos IA, vise 4 photos réelles : article entier, étiquette, matière et défaut.');
+    if (num(item.minPrice) !== null && num(item.targetPrice) !== null && num(item.minPrice) > num(item.targetPrice)) blocks.push('Ton prix minimum dépasse le prix de vente.');
     if (ph.length && !item.ownPhotos) blocks.push('Confirme que toutes les photos montrent bien ton article.');
     if (item.defects && !ph.some(x => x.slot === 'defaut')) warnings.push('Tu décris un défaut : ajoute sa photo.');
     if (item.origin === 'neuf_stock' || item.origin === 'neuf_sans_stock') {
@@ -320,6 +323,125 @@
     const k = 1 - chargeRate(item, settings) - (num(account && account.feePct) || 0) / 100;
     return k > 0 ? (c + (num(settings.packaging) || 0) + (num(account && account.feeFixed) || 0)) / k : null;
   }
+  /* ---------- Prix, offres et lots ---------- */
+  const niceUp = n => n >= 10 ? Math.ceil(n - 1e-9) : Math.ceil(n * 2 - 1e-9) / 2;
+  const nice = n => n >= 10 ? Math.round(n) : Math.round(n * 2) / 2;
+  function minPrice(item, account, settings) {
+    const own = num(item.minPrice), p = num(item.targetPrice);
+    if (own !== null) return own;
+    if (p === null) return null;
+    return Math.min(p, Math.max(niceUp(p * 0.8), niceUp(floorPrice(item, account, settings) || 0)));
+  }
+  function suggestPrice(item, account, settings) {
+    const c = unitCost(item), mk = num(item.marketPrice), floor = floorPrice(item, account, settings);
+    const need = c === null || item.origin === 'perso' ? null : c * (num(settings.minMultiple) || 1);
+    if (mk !== null) {
+      const p = nice(mk * 0.95);
+      if (floor !== null && p <= floor) return { price: p, level: 'rouge', why: 'Le marché ne couvre pas tes coûts. Évite cet article.' };
+      if (need !== null && p < need) return { price: p, level: 'orange', why: `Juste sous le marché, mais sous ton minimum de ×${settings.minMultiple}.` };
+      return { price: p, level: 'vert', why: 'Juste sous le prix du marché.' };
+    }
+    if (need) return { price: niceUp(need), level: 'gris', why: `Coût ×${settings.minMultiple}. Vérifie le marché avant.` };
+    return null;
+  }
+  const say = n => n.toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+  function offerReply(item, offer, account, settings, last) {
+    const o = num(offer), p = num(item.targetPrice), min = minPrice(item, account, settings);
+    if (o === null || o <= 0 || p === null || min === null) return null;
+    const out = (action, price, text) => { const m = margin(item, price, account, settings); return { action, price, min, net: m ? m.net : null, text }; };
+    if (o >= min) return out('accepte', Math.min(o, p), `Merci pour votre offre, c'est d'accord pour ${say(Math.min(o, p))}.`);
+    if (last) return out('contre', min, `Merci pour votre offre. Mon dernier prix est ${say(min)}.`);
+    const c = Math.min(p, Math.max(min, niceUp((p + o) / 2)));
+    if (c >= p) return out('refuse', p, `Merci pour votre offre. Je préfère garder le prix à ${say(p)}.`);
+    return out('contre', c, `Merci pour votre offre. Je peux descendre à ${say(c)}.`);
+  }
+  function bundle(items, accounts, settings, pct) {
+    const l = items.filter(i => num(i.targetPrice) !== null); if (l.length < 2) return null;
+    const acc = i => accounts.find(a => a.id === i.accountId);
+    const total = l.reduce((a, i) => a + num(i.targetPrice), 0), min = l.reduce((a, i) => a + minPrice(i, acc(i), settings), 0);
+    const price = Math.min(total, Math.max(min, nice(total * (1 - (num(pct) || 0) / 100))));
+    let net = -(num(settings.packaging) || 0), known = true;
+    l.forEach(i => { const m = margin(i, num(i.targetPrice) * price / total, acc(i), { ...settings, packaging: 0 }); if (m) net += m.net; else known = false; });
+    return { total: round2(total), min: round2(min), price: round2(price), net: known ? round2(net) : null, count: l.length,
+      text: `Pour les ${l.length} articles ensemble, je vous propose ${say(round2(price))} au lieu de ${say(round2(total))}.` };
+  }
+  function bulkPrice(items, pct) {
+    return items.map(i => {
+      const p = num(i.targetPrice), min = num(i.minPrice); if (p === null) return { id: i.id, title: i.title, old: null, price: null };
+      let n = nice(p * (1 + pct / 100)); const held = pct < 0 && min !== null && n < min; if (held) n = Math.min(p, min);
+      return { id: i.id, title: i.title, old: p, price: Math.max(0.5, n), held };
+    });
+  }
+
+  /* ---------- Modèles et réponses rapides ---------- */
+  const VARS = { titre: 'title', prix: 'targetPrice', taille: 'size', couleur: 'color', matiere: 'material', marque: 'brand', etat: 'condition', categorie: 'category', dimensions: 'dimensions', defaut: 'defects' };
+  function fillText(text, item) {
+    const missing = [];
+    const out = (text || '').replace(/\{([a-zà-ÿ]+)\}/gi, (all, k) => {
+      const f = VARS[norm(k)]; if (!f) return all;
+      const v = item ? item[f] || (f === 'defects' ? 'aucun repéré' : item[f]) : null;
+      if (v === null || v === undefined || v === '') { missing.push(norm(k)); return all; }
+      return f === 'targetPrice' ? say(num(v)) : v.toString().trim();
+    });
+    return { text: out, missing: [...new Set(missing)] };
+  }
+  const TEMPLATE_FIELDS = ['category', 'subcategory', 'condition', 'brand', 'size', 'color', 'material', 'dimensions', 'targetPrice', 'minPrice', 'origin', 'source', 'accountId', 'season', 'demand', 'halal', 'halalReason'];
+  function applyTemplate(item, tpl) {
+    const n = { ...item };
+    for (const k of TEMPLATE_FIELDS) { const v = (tpl.fields || {})[k]; if (v !== undefined && v !== null && v !== '' && (n[k] === undefined || n[k] === null || n[k] === '' || ['category', 'condition', 'origin', 'accountId', 'halal'].includes(k) || (Array.isArray(n[k]) && !n[k].length))) n[k] = v; }
+    if (tpl.title && !(item.title || '').trim()) n.title = fillText(tpl.title, n).text;
+    if (tpl.text) n.description = fillText(tpl.text, n).text;
+    if (tpl.hashtags) n.hashtags = tpl.hashtags;
+    return n;
+  }
+  const DEFAULT_TEXTS = [
+    ['dispo', 'Encore disponible', 'Bonjour, oui, l\'article est toujours disponible.'],
+    ['mesures', 'Dimensions', 'Bonjour, voici les dimensions : {dimensions}. Je peux envoyer une photo avec un mètre si besoin.'],
+    ['etat', 'État et défauts', 'Bonjour, état : {etat}. Défaut : {defaut}. Je peux envoyer d\'autres photos.'],
+    ['favori', 'Intérêt pour l\'article', 'Bonjour, merci pour votre intérêt pour « {titre} ». Si vous avez une question, je réponds volontiers.'],
+    ['merci', 'Merci pour l\'achat', 'Merci pour votre achat ! Je prépare votre colis avec soin.'],
+    ['envoye', 'Colis envoyé', 'Bonjour, votre colis est parti. Le suivi est visible dans la commande.'],
+    ['avis', 'Après réception', 'Bonjour, tout est bien arrivé ? S\'il y a un souci, écrivez-moi d\'abord, je chercherai une solution.'],
+    ['souci', 'Réclamation', 'Bonjour, désolé pour ce souci. Pouvez-vous m\'envoyer une photo de l\'article et une photo du colis ? Je regarde tout de suite.']
+  ].map(([id, name, text]) => ({ id: 'rep-' + id, kind: 'reponse', name, text, uses: 0, updatedAt: 1 }));
+
+  /* ---------- Rangement et colis ---------- */
+  function nextSku(items) {
+    const n = items.reduce((a, i) => { const m = /^P(\d+)$/i.exec((i.sku || '').trim()); return m ? Math.max(a, +m[1]) : a; }, 0);
+    return 'P' + String(n + 1).padStart(3, '0');
+  }
+  const SHIP = { a_envoyer: 'À envoyer', envoye: 'Envoyé', termine: 'Terminé' };
+  function shipments(items, now) {
+    const out = [];
+    for (const i of items) if (!i.deleted) for (const s of i.sales || []) if (s.ship && !s.refund) {
+      const d = s.ship.deadline ? Math.round((startOfDay(s.ship.deadline) - startOfDay(now)) / DAY) : null;
+      out.push({ item: i, sale: s, state: s.ship.state, days: d, level: s.ship.state !== 'a_envoyer' || d === null ? 'gris' : d < 0 ? 'rouge' : d <= 1 ? 'orange' : 'gris',
+        label: d === null ? 'Sans date limite' : d < 0 ? `En retard de ${-d} jour${d < -1 ? 's' : ''}` : d === 0 ? 'À envoyer aujourd\'hui' : d === 1 ? 'À envoyer demain' : `Encore ${d} jours` });
+    }
+    return out.sort((a, b) => (a.days === null) - (b.days === null) || a.days - b.days);
+  }
+  // Ces plateformes ferment l'annonce après une vente : il faut la remettre pour l'exemplaire suivant.
+  const closesAfterSale = account => !account || !['ebay', 'boutique'].includes(account.platform);
+
+  /* ---------- Compta (hors conseil fiscal) ---------- */
+  function accounting(items, settings, year, step) {
+    const size = step === 'trimestre' ? 3 : 1, rows = Array.from({ length: 12 / size }, (_, k) => ({ from: k * size, sales: 0, revenue: 0, refunds: 0, purchases: 0, fees: 0, charges: 0 }));
+    const slot = t => { const d = new Date(t); return d.getFullYear() === year ? rows[Math.floor(d.getMonth() / size)] : null; };
+    for (const i of items) {
+      if (i.deleted || !isBusiness(i)) continue;
+      const bought = i.orderedAt || i.receivedAt || (['idee', 'sourcing'].includes(i.status) ? null : i.createdAt), r = bought && slot(bought), c = unitCost(i);
+      if (r && c !== null) r.purchases += c * quantity(i);
+      for (const s of i.sales || []) {
+        const q = slot(s.date); if (!q) continue; const p = num(s.price) || 0;
+        q.fees += num(s.fees) || 0;
+        if (s.refund) { q.refunds += p; continue; }
+        q.sales++; q.revenue += p; q.charges += p * chargeRate(i, settings);
+      }
+    }
+    rows.forEach(r => { for (const k of ['revenue', 'refunds', 'purchases', 'fees', 'charges']) r[k] = round2(r[k]); r.left = round2(r.revenue - r.purchases - r.fees - r.charges); });
+    return rows;
+  }
+
   function audit(ctx) {
     const { now, settings } = ctx, items = ctx.items.filter(i => !i.deleted), out = [];
     const accounts = ctx.accounts.filter(a => !a.deleted), acc = Object.fromEntries(accounts.map(a => [a.id, a]));
@@ -347,6 +469,8 @@
         } else if (age >= settings.deadDays) add(4, 'orange', 'Ajuster', name, `${age} jours en ligne et ${fav} favori${fav > 1 ? 's' : ''}. Refais la première photo.`, it.id);
       }
     }
+    for (const s of shipments(items, now)) if (s.state === 'a_envoyer' && s.days !== null && s.days <= 1) out.push({ prio: s.days < 1 ? 0 : 1, level: s.level, kind: 'Colis', message: s.item.title || 'Article sans titre', detail: `${s.label}.${s.item.location ? ` Rangé : ${s.item.location}.` : ''}`, itemId: s.item.id, go: 'colis' });
+    for (const it of items) if (it.relist && it.status === 'pret') add(2, 'orange', 'Exemplaire suivant', it.title || 'Article sans titre', `Il en reste ${remaining(it)}. Remets l'annonce en ligne.`, it.id);
     const plan = [];
     for (const a of accounts.filter(x => x.status === 'actif')) {
       const t = timing(a, ctx.events, now);
@@ -493,5 +617,5 @@ Rendu : photo de téléphone nette et simple. Aucun humain, aucune main, aucun a
 
   return { HOUR, DAY, STATUSES, ORIGINS, PLATFORMS, CATEGORIES, PHOTO_SLOTS, DEFAULT_SETTINGS, num, round2, startOfDay, startOfMonth, quantity, remaining, liveSales,
     unitCost, margin, saleNet, finance, counters, timing, duration, canRemove, categoryRepeat, platformRules, accountsAlert, checkText, findBrands, findHalal,
-    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, hasMetadata, stripMetadata, slug, mergeRecords, norm };
+    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
 });

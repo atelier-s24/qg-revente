@@ -146,3 +146,50 @@ test('décor : aucun élément repris des 2 dernières annonces de la boutique',
   const p = C.photoPrompt({ title: 'Vase', defects: 'éclat au col' }, items[0].decor, 'trois_quarts');
   assert.match(p, /éclat au col/); assert.match(p, /38 à 48/);
 });
+test('offre : accepte, négocie, dernier prix, refuse', () => {
+  const it = good({ minPrice: 12 }), f = (o, last) => { const r = C.offerReply(it, o, lbc, S, last); return [r.action, r.price]; };
+  assert.deepEqual(f(10), ['contre', 13]); assert.deepEqual(f(12), ['accepte', 12]); assert.deepEqual(f('20'), ['accepte', 15]);
+  assert.deepEqual(f(10, true), ['contre', 12]); assert.deepEqual(f(2), ['contre', 12]);
+  assert.equal(C.offerReply({ ...it, minPrice: 15 }, 14, lbc, S).action, 'refuse');
+  assert.equal(C.offerReply(it, '', lbc, S), null); assert.equal(C.offerReply(it, 10, lbc, S).net, 7.19);
+});
+test('prix minimum proposé : jamais sous le coût', () => {
+  assert.equal(C.minPrice(good(), lbc, S), 12);
+  const cher = good({ buyPrice: 13 }), m = C.minPrice(cher, lbc, S);
+  assert.ok(m <= 15 && C.margin(cher, m, lbc, S).net < 1); assert.equal(C.minPrice(good({ minPrice: '9,5' }), lbc, S), 9.5);
+});
+test('prix conseillé : marché, minimum et perte', () => {
+  assert.deepEqual([C.suggestPrice(good({ marketPrice: 20 }), lbc, S).price, C.suggestPrice(good({ marketPrice: 20 }), lbc, S).level], [19, 'vert']);
+  assert.equal(C.suggestPrice(good({ marketPrice: 10 }), lbc, S).level, 'orange'); assert.equal(C.suggestPrice(good({ marketPrice: 4 }), lbc, S).level, 'rouge');
+  assert.equal(C.suggestPrice(good(), lbc, S).price, 13); assert.equal(C.suggestPrice(good({ buyPrice: null }), lbc, S), null);
+});
+test('lot : remise, jamais sous la somme des minimums', () => {
+  const l = [good({ minPrice: 12 }), good({ id: 'i2', minPrice: 14 })];
+  assert.equal(C.bundle(l, accounts, S, 10).price, 27); assert.equal(C.bundle(l, accounts, S, 40).price, 26); assert.equal(C.bundle([l[0]], accounts, S, 10), null);
+});
+test('modification en lot : respecte le prix minimum', () => {
+  const r = C.bulkPrice([good(), good({ minPrice: 14 }), good({ targetPrice: 5 }), good({ targetPrice: null })], -10);
+  assert.deepEqual(r.map(x => x.price), [14, 14, 4.5, null]); assert.equal(C.bulkPrice([good({ minPrice: 15 })], -20)[0].held, true);
+});
+test('textes : variables remplies ou laissées visibles', () => {
+  const r = C.fillText('{titre}, taille {Taille}, {prix}, {autre}', { title: 'Veste', targetPrice: 15 });
+  assert.equal(r.text, 'Veste, taille {Taille}, 15 €, {autre}'); assert.deepEqual(r.missing, ['taille']);
+  const n = C.applyTemplate({ title: '', size: 'M', category: '' }, { title: 'Veste taille {taille}', text: 'Taille : {taille}', fields: { category: 'Vêtements', size: 'L', color: 'Bleu' } });
+  assert.deepEqual([n.title, n.description, n.category, n.size, n.color], ['Veste taille M', 'Taille : M', 'Vêtements', 'M', 'Bleu']);
+  assert.ok(C.checkText({ description: 'Taille : {taille}' }).length); C.DEFAULT_TEXTS.forEach(x => assert.ok(!/24 ?h|rapide/i.test(x.text)));
+});
+test('colis : ordre, retard et rappel', () => {
+  const mk = (id, d) => good({ id, status: 'vendu', sales: [{ id: 's' + id, price: 15, date: NOW, ship: { state: 'a_envoyer', deadline: d === null ? null : NOW + d * C.DAY } }] });
+  const items = [mk('a', 3), mk('b', null), mk('c', -2), mk('d', 0)], l = C.shipments(items, NOW);
+  assert.deepEqual(l.map(x => x.item.id), ['c', 'd', 'a', 'b']); assert.equal(l[0].label, 'En retard de 2 jours'); assert.equal(l[0].level, 'rouge');
+  assert.deepEqual(C.audit(ctx({ items, settings: { ...S, lastBackupAt: NOW } })).actions.map(a => a.kind), ['Colis', 'Colis']);
+  assert.equal(C.shipments([good({ sales: [{ price: 1, date: NOW }] })], NOW).length, 0);
+});
+test('rangement : numéro suivant', () => { assert.equal(C.nextSku([]), 'P001'); assert.equal(C.nextSku([{ sku: 'P009' }, { sku: 'boite' }, { sku: 'p12' }]), 'P013'); });
+test('compta : par trimestre, sans les ventes personnelles', () => {
+  const jan = new Date(2026, 0, 10).getTime(), mai = new Date(2026, 4, 2).getTime();
+  const it = good({ orderedAt: jan, sales: [{ price: 15, date: jan }, { price: 20, date: mai, fees: 2 }, { price: 15, date: mai, refund: 'retour' }] });
+  const r = C.accounting([it, good({ id: 'p', origin: 'perso', sales: [{ price: 99, date: jan }] })], S, 2026, 'trimestre');
+  assert.equal(r.length, 4); assert.deepEqual([r[0].revenue, r[0].purchases, r[0].charges], [15, 42, 1.86]);
+  assert.deepEqual([r[1].revenue, r[1].refunds, r[1].left], [20, 15, 15.52]); assert.equal(C.accounting([it], S, 2025, 'mois').every(x => !x.revenue), true);
+});
