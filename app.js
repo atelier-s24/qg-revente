@@ -12,9 +12,9 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '5.2';
+  const VERSION = '5.3';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
-  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false, busy: '', batch: null, buyer: '', reply: '', sort: 'recent', table: false };
+  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false, busy: '', batch: null, buyer: '', reply: '', sort: 'recent', table: false, skip: new Set(), touring: false };
   const urls = new Map();
   const live = l => l.filter(x => !x.deleted);
   const ctx = () => ({ items: live(S.items), accounts: live(S.accounts), events: live(S.events), photos: live(S.photos), settings: S.settings, now: Date.now() });
@@ -86,7 +86,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     lot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h11.500V16H8zM4.500 8v11.500H16M11 13l2.500-3 2 2 1.500-1.500"/></svg>',
     scan: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 8.500v-4h4M15.500 4.500h4v4M19.500 15.500v4h-4M8.500 19.500h-4v-4M8 12h8"/></svg>',
     msg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 5.500h15v10H11l-4 3.500v-3.500H4.500z"/></svg>',
-    tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.500h7l8 8-7 7-8-8zM8.500 8.500h.01"/></svg>', up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5l5-5 3.500 3.500 6.500-7M14.500 8h5v5"/></svg>', spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800zM18.500 16v4M16.500 18h4"/></svg>'
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h9M4.5 12h6M4.5 17h5M14 11.500v8l6-4z"/></svg>', up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5l5-5 3.500 3.500 6.500-7M14.500 8h5v5"/></svg>', spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800zM18.500 16v4M16.500 18h4"/></svg>'
   };
   const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
   const shotsInput = (kind, multiple) => `<input type="file" accept="image/*" ${multiple === false ? '' : 'multiple '}data-shot="${kind}">`;
@@ -95,7 +95,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const lastMonths = (all, n) => { const d = new Date(); return Array.from({ length: n }, (_, k) => new Date(d.getFullYear(), d.getMonth() - n + 1 + k, 1)).map(m => ({ label: MONTHS[m.getMonth()], ...(all.byMonth[m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0')] || { revenue: 0, net: 0 }) })); };
   function viewDay() {
     const x = ctx(), now = x.now, hint = installHint();
-    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce s'écrit.</h1></header><div class="heroes"><button class="hero-btn" data-act="start">${CAM}<span>Vendre</span></button><button class="hero-btn alt" data-act="tab" data-v="achat">${I.tag}<span>Acheter ?</span></button></div>${aiCard()}
+    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce s'écrit.</h1></header><button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>${aiCard()}
       <ul class="quick two-up"><li><button data-act="many"><span class="ico">${I.lot}</span><strong>Préparer un lot</strong><small>20 photos, 5 annonces</small></button></li><li><label><span class="ico">${I.scan}</span><strong>Lire mon Vinted</strong><small>Depuis tes captures d'écran</small>${shotsInput('shop')}</label></li></ul>
       <p class="center"><button class="link" data-act="demo">Voir avec un exemple</button></p>`;
     const a = C.audit(x), f = C.finance(x.items, x.accounts, S.settings, { from: C.startOfMonth(now) }), all = C.finance(x.items, x.accounts, S.settings, {});
@@ -106,14 +106,14 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const blind = a.actions.filter(t => t.kind === 'Chiffres'), acts = a.actions.filter(t => t.kind !== 'Chiffres' && !(t.kind === 'Sauvegarde' && x.items.length < 3));
     if (blind.length) acts.push({ level: 'gris', kind: 'Vues et favoris', message: `${plural(blind.length, 'annonce')} sans chiffres récents`, detail: 'Fais une capture de ton dressing, l\'appli la lit.', act: 'shots' });
     const row = t => `<li class="${t.level}"><button ${t.act ? `data-act="${t.act}"` : t.go ? `data-act="tab" data-v="${t.go}"` : t.itemId ? `data-act="open" data-id="${t.itemId}"` : 'data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : `<span class="mini-pic empty">${BOX}</span>`}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`;
-    const shown = ui.allActs ? acts : acts.slice(0, 4), ms = lastMonths(all, 6), max = Math.max(1, ...ms.map(m => Math.abs(m.net)));
+    const todo = tourSteps().length, shown = ui.allActs ? acts : acts.slice(0, 4), ms = lastMonths(all, 6), max = Math.max(1, ...ms.map(m => Math.abs(m.net)));
     const wait = a.plan.filter(p => p.counters.today && p.counters.nextAt > now).map(p => `${esc(p.account.name)} : prochaine annonce conseillée dans <b data-until="${p.counters.nextAt}">${C.duration(p.counters.nextAt - now).replace(/ /g, '\u00a0')}</b>.`);
     const top = pub.filter(i => C.num(i.views) !== null || C.num(i.favs) !== null).sort((p, q) => (C.num(q.favs) || 0) - (C.num(p.favs) || 0) || (C.num(q.views) || 0) - (C.num(p.views) || 0)).slice(0, 5);
     const stat = (v, l, act) => `<li><button ${act}><b>${v}</b><span>${l}</span></button></li>`;
     return `${hint}${batchBox()}<div class="dash"><div class="main-col">
       <section class="money"><div><p>Gagné ce mois-ci</p><h1>${eur(f.net)}</h1><p>${f.sold ? `${plural(f.sold, 'vente')}, ${eur(f.revenue)} encaissés` : 'Pas encore de vente ce mois-ci'}</p>${f.unknown ? `<p>${plural(f.unknown, 'vente')} sans prix d'achat, pas comptée${f.unknown > 1 ? 's' : ''}</p>` : ''}</div><div class="spark" role="img" aria-label="Bénéfice des 6 derniers mois : ${ms.map(m => `${m.label} ${eur(m.net, 0)}`).join(', ')}">${ms.map((m, k) => `<div${k === 5 ? ' class="now"' : ''}><i style="height:${Math.max(4, Math.round(Math.max(0, m.net) / max * 100))}%"></i><span>${m.label}</span></div>`).join('')}</div></section>
       <ul class="stats">${stat(pub.length, `en ligne, ${eur(value, 0)}`, 'data-act="to-status" data-v="publie"')}${stat(ship, 'colis à envoyer', 'data-act="tab" data-v="colis"')}${stat(views.toLocaleString('fr-FR'), 'vues', 'data-act="rank" data-v="views"')}${stat(favs.toLocaleString('fr-FR'), views ? `favoris, ${(favs / views * 100).toFixed(1).replace('.', ',')} % des vues` : 'favoris', 'data-act="rank" data-v="favs"')}</ul>
-      <div class="heroes"><button class="hero-btn" data-act="start">${CAM}<span>Vendre</span></button><button class="hero-btn alt" data-act="tab" data-v="achat">${I.tag}<span>Acheter ?</span></button></div>${wait.length ? `<p class="muted center">${wait.join('<br>')}</p>` : ''}
+      <div class="heroes"><button class="hero-btn" data-act="tab" data-v="tournee">${I.play}<span>Tournée</span>${todo ? `<i>${todo}</i>` : ''}</button><button class="hero-btn alt" data-act="start">${CAM}<span>Vendre</span></button></div>${wait.length ? `<p class="muted center">${wait.join('<br>')}</p>` : ''}
       <ul class="quick"><li><button data-act="many"><span class="ico">${I.lot}</span><strong>Lot</strong></button></li><li><label><span class="ico">${I.scan}</span><strong>Lire Vinted</strong>${shotsInput('shop')}</label></li><li><button data-act="tab" data-v="messages"><span class="ico">${I.msg}</span><strong>Répondre</strong></button></li><li><button data-act="tab" data-v="relance"><span class="ico">${I.up}</span><strong>Relancer</strong></button></li></ul>${aiCard()}
       ${top.length ? `<section class="card"><div class="row between"><h2>Ce qui plaît le plus</h2><button class="link" data-act="rank" data-v="favs">Tout voir</button></div>${table(top, true)}</section>` : ''}</div>
       <div class="side-col">${acts.length ? `<section class="card"><div class="row between"><h2>À faire</h2>${acts.length > 4 ? `<button class="link" data-act="all-acts">${ui.allActs ? 'Réduire' : `Tout voir, ${acts.length}`}</button>` : ''}</div><ul class="todo">${shown.map(row).join('')}</ul></section>` : ''}
@@ -125,30 +125,25 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     return `<div class="tablebox"><table class="${short ? 'short' : ''}"><thead><tr><th>Article</th><th>Prix</th><th>Net</th><th>Vues</th><th>Favoris</th><th class="more">En ligne depuis</th></tr></thead><tbody>${l.map(i => { const m = C.margin(i, i.targetPrice, accOf(i.accountId), S.settings), p = C.num(i.targetPrice), on = ui.sel && ui.sel.has(i.id); return `<tr data-act="${ui.sel && !short ? 'pick' : 'open'}" data-id="${i.id}"${on ? ' class="on"' : ''}><td><button data-act="${ui.sel && !short ? 'pick' : 'open'}" data-id="${i.id}"${ui.sel && !short ? ` aria-pressed="${on}"` : ''}>${pic(i.id, 'mini-pic')}<span><strong>${esc(i.title || 'Sans titre')}</strong><small>${C.STATUSES[i.status]}</small></span></button></td><td>${p === null ? '?' : price(p)}</td><td class="${m ? (m.net < 0 ? 'neg' : 'pos') : 'muted'}">${m ? eur(m.net) : '?'}</td><td>${cell(C.num(i.views))}</td><td>${cell(C.num(i.favs))}</td><td class="more">${i.publishedAt ? plural(Math.max(0, Math.floor((Date.now() - i.publishedAt) / C.DAY)), 'jour') : '?'}</td></tr>`; }).join('')}</tbody></table></div>`;
   }
 
-  /* ---------- Acheter ? Une photo sur place, le prix maximum à payer ---------- */
-  function scoutBox() {
-    const x = ui.scout, r = x && x.r; if (!r) return '';
-    const real = x.real, target = real || r.low, v = C.buyAdvice(target, x.asked, !!real, live(S.accounts).find(a => a.platform === 'vinted' && a.status === 'actif'), S.settings);
-    if (!v) return '<p class="alert">Pas de prix trouvé. Lis une capture de la recherche Vinted en dessous.</p>';
-    return `<div class="verdict ${v.level}"><b>${esc(v.title)}</b><p>${esc(v.why)}</p>${v.net !== null ? `<p class="big">${eur(v.net)}</p><small>de gain s'il part à ${price(v.price)}, Urssaf déduite</small>` : ''}</div>`;
-  }
-  function viewScout() {
-    const x = ui.scout || {}, r = x.r, head = sub2('Acheter ?', 'jour', 'l\'accueil');
-    if (!AI.on()) return `${head}<p>Prends l'objet en photo sur place : l'appli te dit jusqu'à combien le payer.</p>${aiCard()}`;
-    if (x.busy) return `${head}<div class="shotrow">${x.urls.map(u => `<img src="${u}" alt="">`).join('')}</div><div class="writing" role="status"><p>L'IA reconnaît l'objet.</p><i></i><i></i><i></i></div>`;
-    if (!r) return `${head}<p>En brocante ou en friperie, prends l'objet et son étiquette. L'appli te dit jusqu'à combien le payer pour gagner de l'argent.</p><label class="btn primary block file big-btn">Prendre l'objet en photo${shotsInput('scout')}</label>`;
-    const halal = C.findHalal({ title: r.title });
-    return `${head}<div class="shotrow">${x.urls.map(u => `<img src="${u}" alt="">`).join('')}</div><h2>${esc(r.title)}</h2><p class="muted">${x.real ? `Prix du milieu sur Vinted : ${price(x.real)}` : r.low ? `L'IA estime de ${price(r.low)} à ${price(r.high || r.low)}, confiance ${r.trust}` : 'Prix inconnu'}</p>
-      <label class="f"><span>Prix demandé, en €</span><input id="asked" inputmode="decimal" value="${esc((x.asked ?? '').toString().replace('.', ','))}" placeholder="4"></label><div id="verdict">${scoutBox()}</div>
-      ${r.alerts.length ? list(r.alerts, 'orange') : ''}${r.brand ? `<p class="alert">Marque lue : ${esc(r.brand)}. Vérifie qu'elle est authentique avant de payer.</p>` : ''}${halal.length ? `<p class="alert">À vérifier pour le halal : ${esc(halal.join(', '))}.</p>` : ''}
-      <section class="card"><h2>${x.real ? 'Prix vérifié' : 'Vérifie le vrai prix'}</h2><p class="muted">Ouvre la recherche, fais une capture, donne-la ici.</p><div class="two"><a class="btn" href="${esc(C.searchLink({ title: r.search }))}" target="_blank" rel="noopener noreferrer">Voir sur Vinted</a><label class="btn file">Lire ma capture${shotsInput('scoutprice')}</label></div><a class="btn block" href="${esc(C.soldLink(r.search))}" target="_blank" rel="noopener noreferrer">Ventes terminées sur eBay</a></section>
-      <button class="btn primary block" data-act="scout-buy">Je l'ai acheté</button><button class="btn block gap" data-act="scout-new">Autre objet</button>`;
-  }
-  async function scout(files) {
-    if (!files.length) return; files = files.slice(0, 4); const x = ui.scout = { files, urls: files.map(f => URL.createObjectURL(f)), busy: true, asked: null, real: null }; render(); scrollTo(0, 0);
-    try { const imgs = []; for (const f of files) imgs.push(await Photo.small(f, 1024)); x.r = C.parseScout(await AI.ask(C.SCOUT_PROMPT, imgs, { json: true, temperature: 0.2 })); if (!x.r) throw new Error('Objet non reconnu. Reprends une photo plus nette.'); }
-    catch (e) { if (ui.scout === x) ui.scout = null; aiError(e); }
-    x.busy = false; if (ui.tab === 'achat') { render(); scrollTo(0, 0); }
+  /* ---------- Ma tournée : l'appli prépare et enchaîne, la personne valide sur le site ---------- */
+  const complete = i => i.status === 'pret' || flowStep(i) === 4;
+  const tourSteps = () => C.tour(ctx(), ui.skip, complete);
+  const unwritten = () => live(S.items).filter(i => i.status === 'brouillon' && realPhotos(i) && !written(i));
+  const KINDS = { colis: 'Colis à envoyer', recu: 'Commande arrivée ?', publier: 'Annonce à publier', relance: 'Annonce à relancer', finir: 'Fiche à finir' };
+  function viewTour() {
+    const l = tourSteps(), t = l[0], blank = unwritten(), head = sub2('Ma tournée', 'jour', 'l\'accueil');
+    const write = blank.length && AI.on() && !ui.batch ? `<button class="plug" data-act="tour-write"><span class="ico">${I.spark}</span><span><strong>Écrire ${plural(blank.length, 'annonce')} d'un coup</strong><small>L'IA s'en occupe pendant que tu avances.</small></span></button>` : '';
+    if (!t) return `${head}${batchBox()}${write}<div class="done short"><div class="tickbig"></div><h1>Tout est fait</h1><p class="muted">Reviens demain. Pour relancer, il faut des chiffres récents : lis ton Vinted.</p><label class="btn primary block file big-btn">Lire mes captures Vinted${shotsInput('shop')}</label><button class="btn block" data-act="reminder">Me le rappeler chaque jour</button></div>`;
+    const i = t.item, big = (act, label, x) => `<button class="btn primary block big-btn" data-act="${act}" data-id="${i.id}" ${x || ''}>${label}</button>`, side = (act, label, x) => `<button class="btn block" data-act="${act}" data-id="${i.id}" ${x || ''}>${label}</button>`;
+    const sale = t.sale ? `data-sale="${t.sale.id}"` : '', open = '<a class="btn block" href="https://www.vinted.fr/" target="_blank" rel="noopener noreferrer">Ouvrir Vinted</a>';
+    const body = {
+      colis: () => `<p>${esc(t.label)}${i.location ? `. Rangé : ${esc(i.location)}` : ''}.</p>${big('sent', 'C\'est envoyé', sale)}${side('parcel-msg', 'Copier le message à l\'acheteur', sale)}`,
+      recu: () => `<p>Commandé il y a ${plural(t.days, 'jour')}. Vends-le quand il est chez toi : tu le vérifies et tu le prends en photo.</p>${big('tour-got', 'Oui, je l\'ai')}`,
+      publier: () => `<p>${price(C.num(i.targetPrice))}${(m => m ? `, tu gagnes ${eur(m.net)}` : '')(C.margin(i, i.targetPrice, accOf(i.accountId), S.settings))}. Tout est prêt à copier.</p>${big('resume', 'Publier')}`,
+      relance: () => `<p>${esc(t.why)}</p>${t.cut ? `${big('boost-cut', `Baisser à ${price(t.cut)}`, `data-v="${t.cut}"`)}` : ''}${side('boost-msg', 'Copier le message favori', `data-v="${t.cut || ''}"`)}${open}${side('boost-ok', 'C\'est fait')}`,
+      finir: () => `<p>${NEXT[flowStep(i)]}.</p>${big('resume', 'Finir cette fiche')}`
+    }[t.kind]();
+    return `${head}${batchBox()}${write}<p class="count">${l.length === 1 ? 'Dernière chose à faire' : `Encore ${l.length} choses à faire`}</p><section class="card step">${pic(i.id, 'step-pic')}<p class="kind">${KINDS[t.kind]}</p><h2>${esc(i.title || 'Sans titre')}</h2>${body}<button class="link skip" data-act="tour-skip" data-v="${t.key}">Passer</button></section>`;
   }
 
   /* ---------- Relancer : réveiller les annonces sans jamais les supprimer ni utiliser de robot ---------- */
@@ -195,11 +190,11 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
         <label class="f"><span>Où ?</span><select data-k="accountId">${accOpts(i.accountId, 'Choisir')}</select></label>
         ${link ? `<a class="btn block gap" href="${link}" target="_blank" rel="noopener noreferrer">Ouvrir ${esc(C.PLATFORMS[a.platform])}</a>` : ''}
         <ul class="give">${t('photos', 'Photos', `${live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce').length} photos propres, sans position GPS`)}${t('titre', 'Titre', esc(i.title))}${t('texte', 'Description', esc(C.listingText(i, S.photos).slice(0, 90)) + '…')}${t('prix', 'Prix', price(C.num(i.targetPrice)))}</ul>
-        ${check('Les photos montrent bien cet article, défauts compris', 'ownPhotos', i.ownPhotos)}`;
+        ${check('J\'ai l\'article chez moi et mes photos le montrent, défauts compris', 'ownPhotos', i.ownPhotos)}`;
     }
     if (n === 5) {
       const m = C.margin(i, i.targetPrice, a, S.settings);
-      return `<div class="done"><div class="tickbig"></div><h1>C'est en ligne</h1><p>${m ? `S'il part à ${price(C.num(i.targetPrice))}, tu gagnes <b>${eur(m.net)}</b>.` : ''}</p><p class="muted">Dans 7 jours, l'accueil te dira s'il faut baisser le prix ou refaire les photos.</p><button class="hero-btn" data-act="start">${CAM}<span>Vendre un autre article</span></button><button class="btn block" data-act="tab" data-v="jour">Retour à l'accueil</button></div>`;
+      return `<div class="done"><div class="tickbig"></div><h1>C'est en ligne</h1><p>${m ? `S'il part à ${price(C.num(i.targetPrice))}, tu gagnes <b>${eur(m.net)}</b>.` : ''}</p><p class="muted">Dans 7 jours, l'accueil te dira s'il faut baisser le prix ou refaire les photos.</p>${ui.touring ? `<button class="hero-btn" data-act="tab" data-v="tournee">${I.play}<span>Suite de la tournée</span></button>` : `<button class="hero-btn" data-act="start">${CAM}<span>Vendre un autre article</span></button>`}<button class="btn block" data-act="tab" data-v="jour">Retour à l'accueil</button></div>`;
     }
     return `<header class="flow"><button class="round" data-act="flow-back" aria-label="${n === 1 ? 'Fermer' : 'Étape précédente'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n === 1 ? 'M6 6l12 12M18 6L6 18' : 'M14.5 5.5L8 12l6.5 6.5'}"/></svg></button><div class="steps" role="img" aria-label="Étape ${n} sur 4">${[1, 2, 3, 4].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</div><button class="link" data-act="open" data-id="${i.id}" data-full="1">Fiche</button></header>
       <div class="flow-body">${body}</div><div id="bar" class="flowbar">${flowBar(i)}</div>`;
@@ -307,7 +302,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
         ${field('Prix du marché', 'marketPrice', i.marketPrice, { num: 1 })}${select('Demande', 'demand', opts({ forte: 'Forte', moyenne: 'Moyenne', faible: 'Faible' }, i.demand, 'Pas vérifiée'))}
       </div>${(p => p ? `<div class="hint"><p><b>Prix conseillé : ${price(p.price)}</b><br><span class="muted">${esc(p.why)}</span></p><button class="btn small" data-act="use-price" data-v="${p.price}">Utiliser</button></div>` : '')(C.suggestPrice(i, accOf(i.accountId), S.settings))}<fieldset class="months"><legend>Mois où ça se vend</legend>${MONTHS.map((m, k) => `<button type="button" data-act="month" data-v="${k + 1}" aria-pressed="${(i.season || []).includes(k + 1)}">${m}</button>`).join('')}<button type="button" class="all" data-act="month" data-v="all" aria-pressed="${(i.season || []).length === 12}">Toute l'année</button></fieldset></section>
       <section><h2>Achat</h2><div class="fields">
-        ${field('Fournisseur', 'source', i.source, { ph: 'Shein, Temu, brocante' })}${field('Lien', 'supplierUrl', i.supplierUrl, { type: 'url' })}
+        ${field('Fournisseur', 'source', i.source, { ph: 'Leboncoin, grossiste' })}${field('Lien', 'supplierUrl', i.supplierUrl, { type: 'url' })}
         ${field('Commandé le', 'orderedAt', iso(i.orderedAt), { type: 'date' })}${field('Reçu le', 'receivedAt', iso(i.receivedAt), { type: 'date' })}
         ${field('Délai annoncé, jours', 'supplierDays', i.supplierDays, { num: 1 })}${field('Marge de sécurité, jours', 'safetyDays', i.safetyDays, { num: 1 })}
       </div>${neuf ? check('Stock réel vérifié', 'checks.stock', ck.stock) + check('Avis récents lus', 'checks.reviews', ck.reviews) + check('Qualité vérifiée', 'checks.quality', ck.quality) : ''}</section>`,
@@ -496,7 +491,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const s = S.settings, n = C.shipments(live(S.items), Date.now()).filter(p => p.state === 'a_envoyer').length;
     const row = (v, label, sub) => `<li><button data-act="tab" data-v="${v}"><span><strong>${label}</strong><small>${sub}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></li>`;
     return `<header class="page"><h1>Plus</h1></header>
-      <ul class="menu">${row('achat', 'Acheter ?', 'Jusqu\'à combien payer un objet')}${row('relance', 'Relancer', 'Réveiller les annonces sans les supprimer')}${row('ia', 'IA', AI.on() ? 'Branchée' : 'À brancher, gratuit')}${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
+      <ul class="menu">${row('tournee', 'Ma tournée', 'Tout ce qu\'il y a à faire aujourd\'hui')}${row('relance', 'Relancer', 'Réveiller les annonces sans les supprimer')}${row('ia', 'IA', AI.on() ? 'Branchée' : 'À brancher, gratuit')}${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
       <section><h2>Sauvegarde et iPhone</h2><p>Chaque appareil garde ses propres données. Pour passer du PC à l'iPhone, enregistre le fichier ici puis ouvre-le là-bas. La version la plus récente de chaque fiche gagne.</p>
         <p class="muted">${s.lastBackupAt ? `Dernière sauvegarde le ${day(s.lastBackupAt)} à ${hour(s.lastBackupAt)}.` : 'Aucune sauvegarde pour l\'instant.'}</p>
         <div class="row wrap"><button class="btn primary" data-act="backup">Sauvegarder</button><label class="btn file">Ouvrir une sauvegarde<input type="file" accept=".json,application/json" data-import></label></div></section>
@@ -585,7 +580,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const cur = () => itemOf(ui.itemId);
   const step = (status, msg, patch) => change(cur(), { status, ...patch }, 'statut', '', msg);
   const A = {
-    tab(b) { dropEmpty(); swap(() => { ui.tab = b.dataset.v; ui.itemId = null; ui.sel = null; }); },
+    tab(b) { dropEmpty(); if (b.dataset.v !== 'tournee') ui.touring = false; swap(() => { ui.tab = b.dataset.v; ui.itemId = null; ui.sel = null; }); },
     sec(b) { ui.sec = b.dataset.v; render(); scrollTo(0, 0); },
     see() { ui.sec = 'controle'; render(); scrollTo(0, 0); $('#live .notes') && $('#live .notes').scrollIntoView({ block: 'nearest' }); },
     async theme(b) { S.settings.theme = b.dataset.v; applyTheme(); await saveSettings(); keepScroll(render); },
@@ -596,7 +591,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     open(b) { const i = itemOf(b.dataset.id); if (i && !b.dataset.full && ['brouillon', 'controle', 'pret'].includes(i.status)) return A.resume(b); ui.back = scrollY; swap(() => { ui.tab = 'articles'; ui.itemId = b.dataset.id; ui.sec = i && ['publie', 'pret', 'litige', 'vendu'].includes(i.status) ? 'controle' : 'fiche'; }); },
     back() { ui.itemId = null; render(); scrollTo(0, ui.back || 0); ui.back = 0; },
     async start() { dropEmpty(); const i = blank(); await save('items', i); await log('cree', i); swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = 1; ui.manual = false; ui.check = []; ui.ticks = new Set(); ui.sel = null; }); },
-    resume(b) { const i = itemOf(b.dataset.id); swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = i.status === 'pret' ? 4 : flowStep(i); ui.manual = false; ui.check = []; ui.ticks = new Set(); }); },
+    resume(b) { const i = itemOf(b.dataset.id); ui.touring = ui.touring || ui.tab === 'tournee'; swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = i.status === 'pret' ? 4 : flowStep(i); ui.manual = false; ui.check = []; ui.ticks = new Set(); }); },
     'flow-next'() { const i = cur(); swap(() => { ui.flow = Math.min(4, ui.flow + 1); if (ui.flow === 2 && written(i)) ui.manual = false; if (ui.flow === 2 && AI.on() && !written(i) && !ui.busy) setTimeout(() => A['ai-write']()); }); },
     async 'ai-write'() {
       const i = cur(), old = structuredClone(i), again = written(i); if (ui.busy) return toast('L\'IA finit une autre annonce');
@@ -621,11 +616,12 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     'copy-reply': () => copy(ui.reply, 'Message'),
     async 'ai-lot'() { const l = [...ui.sel].map(itemOf).filter(i => i && realPhotos(i) && !written(i)); if (!l.length) return ask('Rien à écrire', '<p>Choisis des brouillons avec photos et sans texte.</p>', 'Compris'); if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); ui.sel = null; writeBatch(l); },
     many: addMany,
-    'scout-new'() { ui.scout = null; render(); scrollTo(0, 0); },
-    async 'scout-buy'() {
-      const x = ui.scout, r = x.r, a = C.num(x.asked); if (a === null) { $('#asked').focus(); return toast('Écris le prix que tu as payé.', null, true); }
-      const i = { ...blank(), title: '', brand: r.brand, category: r.category, buyPrice: a, aiPrice: r.low, targetPrice: x.real || r.low, marketPrice: x.real || null, receivedAt: Date.now() };
-      await save('items', i); await log('cree', i, `Acheté ${eur(a)}`); await addPhotos(i, x.files, 'reelle'); ui.scout = null; A.resume({ dataset: { id: i.id } }); toast('Noté, avec tes photos');
+    'tour-skip'(b) { ui.skip.add(b.dataset.v); render(); scrollTo(0, 0); },
+    'tour-write'() { writeBatch(unwritten()); },
+    async 'tour-got'(b) { const i = itemOf(b.dataset.id); ui.touring = true; await change(i, { status: 'brouillon', receivedAt: Date.now() }, 'statut', 'Reçu', 'Reçu, passé en brouillon'); A.resume({ dataset: { id: i.id } }); },
+    async reminder() {
+      let h = null; await dialog('<h2>Rappel quotidien</h2><label class="f"><span>À quelle heure ?</span><input type="time" name="h" value="18:30" required></label><p class="muted">Un évènement s\'ouvre : ajoute-le à ton calendrier.</p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Créer</button></div>', fd => { h = fd.get('h'); });
+      const m = /^(\d{2}):(\d{2})/.exec(h || ''); if (m) deliver([new File([C.dailyReminder(+m[1], +m[2], location.origin + location.pathname, Date.now())], 'ma-tournee.ics', { type: 'text/calendar' })], 'Ma tournée');
     },
     async 'photo-tips'() {
       const i = cur(); if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); if (ui.busy) return; ui.busy = 'tips'; keepScroll(render);
@@ -644,7 +640,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     'to-status'(b) { swap(() => { ui.tab = 'articles'; ui.itemId = null; ui.status = b.dataset.v; }); },
     rank(b) { swap(() => { ui.tab = 'articles'; ui.itemId = null; ui.status = 'publie'; ui.sort = b.dataset.v; ui.table = true; }); },
     table() { ui.table = !ui.table; keepScroll(render); },
-    'flow-back'() { if (ui.flow === 1) return A.tab({ dataset: { v: 'jour' } }); swap(() => { ui.flow--; }); },
+    'flow-back'() { if (ui.flow === 1) return A.tab({ dataset: { v: ui.touring ? 'tournee' : 'jour' } }); swap(() => { ui.flow--; }); },
     manual() { ui.manual = true; render(); $('[data-k=title]').focus(); },
     'all-acts'() { ui.allActs = !ui.allActs; keepScroll(render); },
     async cond(b) { const i = cur(); i.condition = b.dataset.v; await save('items', i); keepScroll(render); },
@@ -820,21 +816,19 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     ui.batch = { done: 0, total: l.length }; let ko = 0, stop = null; keepScroll(render);
     for (const i of l) {
       try { await writeWithAi(i, 3); } catch (e) { ko++; if (['cle', 'quota', 'reseau'].includes(e.code)) { stop = e; break; } }
-      ui.batch.done++; if (['jour', 'articles'].includes(ui.tab) && !ui.itemId && !$('#dialog').open) keepScroll(render);
+      ui.batch.done++; if (['jour', 'articles', 'tournee'].includes(ui.tab) && !ui.itemId && !$('#dialog').open) keepScroll(render);
     }
-    const ok = l.filter(i => written(itemOf(i.id))).length; ui.batch = null; if (['jour', 'articles'].includes(ui.tab) && !ui.itemId && !$('#dialog').open) keepScroll(render);
+    const ok = l.filter(i => written(itemOf(i.id))).length; ui.batch = null; if (['jour', 'articles', 'tournee'].includes(ui.tab) && !ui.itemId && !$('#dialog').open) keepScroll(render);
     toast(stop ? `${plural(ok, 'annonce')} sur ${l.length}. ${stop.message}` : ko ? `${ok} sur ${l.length} écrites, ${ko} à refaire` : `${plural(ok, 'annonce')} écrite${ok > 1 ? 's' : ''}, relis-les`, null, !!(stop || ko));
   }
   async function readShots(files, kind) {
     if ($('#dialog').open) $('#dialog').close('cancel');
     if (!files.length) return; if (!AI.on()) { toast('Branche d\'abord l\'IA gratuite'); return A.tab({ dataset: { v: 'ia' } }); }
-    if (kind === 'scout') return scout(files);
     toast(`L'IA lit ${files.length > 1 ? 'tes captures' : 'ta capture'}`); const id = ui.itemId;
     try {
-      const spot = ui.scout; let r = []; for (let k = 0; k < files.length; k += 4) { const imgs = []; for (const f of files.slice(k, k + 4)) imgs.push(await Photo.small(f, 1600)); r.push(...C.parseShots(await AI.ask(C.SHOTS_PROMPT, imgs, { json: true, temperature: 0, patience: 1 }))); }
+      let r = []; for (let k = 0; k < files.length; k += 4) { const imgs = []; for (const f of files.slice(k, k + 4)) imgs.push(await Photo.small(f, 1600)); r.push(...C.parseShots(await AI.ask(C.SHOTS_PROMPT, imgs, { json: true, temperature: 0, patience: 1 }))); }
       if (!r.length) return toast('Aucun prix lisible sur ces captures.', null, true);
       if (kind === 'shop') return matchRows(r);
-      if (kind === 'scoutprice') { if (spot && ui.scout === spot) { spot.real = C.median(r.map(x => x.price)); keepScroll(render); toast(`${r.length} prix lus, demandés par les vendeurs`); } return; }
       const i = itemOf(id), l = r.filter(x => !x.sold); if (!i || !l.length) return; i.marketPrice = C.median(l.map(x => x.price)); await save('items', i); keepScroll(render); toast(`${l.length} prix lus, demandés par les vendeurs`);
     } catch (e) { aiError(e); }
   }
@@ -891,8 +885,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
   function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
   const wide = matchMedia('(min-width:960px)');
-  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog, ia: viewAi, relance: viewBoost, achat: viewScout };
-  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus', ia: 'plus', relance: 'jour', achat: 'jour' };
+  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog, ia: viewAi, relance: viewBoost, tournee: viewTour };
+  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus', ia: 'plus', relance: 'jour', tournee: 'jour' };
   function render() {
     view().innerHTML = VIEWS[ui.tab](); hydrate(view()); view().className = PARENT[ui.tab] && ui.tab !== 'boutiques' ? 'narrow' : '';
     document.body.classList.toggle('in-item', !!$('#bar'));
@@ -921,7 +915,6 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'buyer') ui.buyer = t.value;
-    else if (t.id === 'asked') { ui.scout.asked = C.num(t.value); $('#verdict').innerHTML = scoutBox(); }
     else if (t.id === 'offer') { ui.offer = t.value; $('#offer-box').innerHTML = offerBox(); }
     else if (t.id === 'q') { ui.q = t.value; $('#rows').innerHTML = rows(); hydrate($('#rows')); }
     else if (t.dataset.k && t.tagName !== 'SELECT' && t.type !== 'checkbox') onField(t, false);
@@ -942,7 +935,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   // Vues et favoris sont dans le panneau : on le rafraîchit quand on en sort.
   document.addEventListener('focusout', e => { if ($('#live') && $('#live').contains(e.target)) setTimeout(refreshLive, 50); });
   setInterval(() => { document.querySelectorAll('[data-until]').forEach(b => { const r = b.dataset.until - Date.now(); if (r <= 0) render(); else b.textContent = C.duration(r); }); }, 20e3);
-  document.addEventListener('visibilitychange', () => { if (ui.ready && !document.hidden && ui.tab === 'jour') render(); });
+  document.addEventListener('visibilitychange', () => { if (ui.ready && !document.hidden && ['jour', 'tournee'].includes(ui.tab)) render(); });
 
   async function start() {
     ui.persistent = await DB.open(() => { view().innerHTML = '<header class="page"><h1>Un instant</h1></header><p>La base est occupée. Si ça dure, ferme les autres onglets de l\'appli : tes données s\'affichent ici juste après.</p><p class="muted">Rien n\'est perdu.</p>'; });

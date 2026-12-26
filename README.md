@@ -2,7 +2,7 @@
 
 Je prends mon article en photo, l'IA écrit l'annonce, l'appli montre le bénéfice et suit la vente. Marche sur iPhone, iPad et PC.
 
-- Acheter ? : une photo en brocante, le prix maximum à payer pour gagner de l'argent.
+- Ma tournée : colis, commandes reçues, annonces à publier et relances, dans l'ordre. L'appli prépare, je valide sur le site.
 - Avis sur les photos avant de publier.
 - Annonce : titre, description, état et prix estimé écrits à partir des photos.
 - Lot : 20 photos deviennent 5 annonces, écrites à la suite.

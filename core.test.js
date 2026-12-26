@@ -233,13 +233,14 @@ test('relancer : baisse au-dessus du minimum, repos de 7 jours, message', () => 
   assert.match(C.canRemove({ redone: 1, publishedAt: NOW - 30 * C.DAY }, vinted, [], NOW).warnings[0], /interdit/);
 });
 
-test('avant achat : maximum à payer et verdict', () => {
-  const st = { ...S, minMultiple: 3 }, f = (p, a, real = true) => C.buyAdvice(p, a, real, vinted, st);
-  assert.equal(f(18, 4).max, 6); assert.equal(f(18, 4).level, 'vert'); assert.equal(f(18, 4, false).level, 'orange'); assert.equal(f(18, 4).net, 11.77);
-  assert.match(f(18, 8).title, /Négocie à 6/); assert.equal(f(18, 15).title, 'Laisse'); assert.equal(f(3, 1).title, 'Laisse'); assert.match(f(18, null).title, /6/); assert.equal(f(null, 4), null);
+test('avis photos : note bornée, réponse abîmée refusée', () => {
+  assert.equal(C.parsePhotoTips('{"note":14,"bien":"","corriger":["a"],"manque":null}').note, 10); assert.equal(C.parsePhotoTips('x'), null);
 });
-test('avant achat : réponse de l\'IA lue et bornée', () => {
-  const r = C.parseScout('```json\n{"objet":"Veste en jean bleu","marque":"","categorie":"vêtements","recherche":"veste jean","bas":22,"haut":15,"confiance":"Moyenne","alertes":["Bouton manquant",3]}\n```');
-  assert.deepEqual([r.low, r.high, r.trust, r.category, r.alerts], [15, 22, 'moyenne', 'Vêtements', ['Bouton manquant']]);
-  assert.equal(C.parseScout('je ne sais pas'), null); assert.equal(C.parsePhotoTips('{"note":14,"bien":"","corriger":["a"],"manque":null}').note, 10); assert.equal(C.parsePhotoTips('x'), null);
+test('tournée : ordre, rythme de publication, passer', () => {
+  const it = (id, o) => ({ id, accountId: 'v', sales: [], title: id, origin: 'occasion', ...o }), sale = { id: 's1', price: 10, date: NOW, ship: { state: 'a_envoyer', deadline: NOW } };
+  const items = [it('r', { status: 'publie', buyPrice: 4, targetPrice: 15, minPrice: 12, favs: 5, views: 90, publishedAt: NOW - 20 * C.DAY }), it('d', { status: 'brouillon' }), ...[1, 2, 3, 4, 5].map(k => it('p' + k, { status: 'pret', createdAt: k })), it('c', { status: 'commande', orderedAt: NOW - 9 * C.DAY }), it('v', { status: 'vendu', sales: [sale] })];
+  const x = { items, accounts, events: [], photos: [], settings: S, now: NOW }, run = skip => C.tour(x, skip, i => i.status === 'pret').map(t => t.key);
+  assert.deepEqual(run(new Set()), ['colis:s1', 'recu:c', 'publier:p1', 'publier:p2', 'publier:p3', 'relance:r', 'finir:d']);
+  assert.equal(run(new Set(['colis:s1']))[0], 'recu:c');
+  const ics = C.dailyReminder(18, 30, 'https://a.b/', NOW); assert.match(ics, /DTSTART:20261224T183000\r\n/); assert.match(ics, /RRULE:FREQ=DAILY/); assert.match(ics, /DTSTAMP:\d{8}T\d{6}Z/);
 });
