@@ -1,4 +1,4 @@
-/* Base locale IndexedDB. Rien ne quitte l'appareil.
+/* Base locale IndexedDB. Seul ai.js parle à l'extérieur.
    On n'augmente jamais le numéro de version : un ancien onglet resté ouvert bloquerait l'appli.
    Une nouvelle sorte de données va dans une base à part (voir EXTRA). */
 (function () {

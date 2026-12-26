@@ -12,9 +12,9 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '4.0';
+  const VERSION = '5.0';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
-  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false };
+  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false, busy: '', batch: null, buyer: '', reply: '', sort: 'recent', table: false };
   const urls = new Map();
   const live = l => l.filter(x => !x.deleted);
   const ctx = () => ({ items: live(S.items), accounts: live(S.accounts), events: live(S.events), photos: live(S.photos), settings: S.settings, now: Date.now() });
@@ -82,23 +82,47 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
 
   /* ---------- Aujourd'hui ---------- */
   const CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></svg>';
+  const I = {
+    lot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h11.500V16H8zM4.500 8v11.500H16M11 13l2.500-3 2 2 1.500-1.500"/></svg>',
+    scan: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 8.500v-4h4M15.500 4.500h4v4M19.500 15.500v4h-4M8.500 19.500h-4v-4M8 12h8"/></svg>',
+    msg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 5.500h15v10H11l-4 3.500v-3.500H4.500z"/></svg>',
+    box: BOX, spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800zM18.500 16v4M16.500 18h4"/></svg>'
+  };
+  const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  const shotsInput = (kind, multiple) => `<input type="file" accept="image/*" ${multiple === false ? '' : 'multiple '}data-shot="${kind}">`;
+  const aiCard = () => AI.on() ? '' : `<button class="plug" data-act="tab" data-v="ia"><span class="ico">${I.spark}</span><span><strong>Branche l'IA gratuite</strong><small>3 minutes, une seule fois. Ensuite les annonces s'écrivent seules.</small></span></button>`;
+  const batchBox = () => ui.batch ? `<div class="batch" id="batch"><p><b>L'IA écrit tes annonces</b> <span>${ui.batch.done} sur ${ui.batch.total}</span></p><i><b style="width:${Math.round(ui.batch.done / ui.batch.total * 100)}%"></b></i></div>` : '';
+  const lastMonths = (all, n) => { const d = new Date(); return Array.from({ length: n }, (_, k) => new Date(d.getFullYear(), d.getMonth() - n + 1 + k, 1)).map(m => ({ label: MONTHS[m.getMonth()], ...(all.byMonth[m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0')] || { revenue: 0, net: 0 }) })); };
   function viewDay() {
     const x = ctx(), now = x.now, hint = installHint();
-    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce est prête.</h1></header><button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>
-      <ol class="how"><li><b>Photo</b><span>Deux photos de l'article suffisent.</span></li><li><b>Annonce</b><span>Ton IA écrit le titre et le texte. Tu colles, c'est rempli.</span></li><li><b>Prix</b><span>Tu vois ton bénéfice avant de publier.</span></li><li><b>Suivi</b><span>L'appli te dit quoi baisser, refaire ou envoyer.</span></li></ol>
+    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce s'écrit.</h1></header><button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>${aiCard()}
+      <ul class="quick two-up"><li><button data-act="many"><span class="ico">${I.lot}</span><strong>Préparer un lot</strong><small>20 photos, 5 annonces</small></button></li><li><label><span class="ico">${I.scan}</span><strong>Lire mon Vinted</strong><small>Depuis tes captures d'écran</small>${shotsInput('shop')}</label></li></ul>
       <p class="center"><button class="link" data-act="demo">Voir avec un exemple</button></p>`;
     const a = C.audit(x), f = C.finance(x.items, x.accounts, S.settings, { from: C.startOfMonth(now) }), all = C.finance(x.items, x.accounts, S.settings, {});
     const drafts = x.items.filter(i => ['brouillon', 'controle', 'pret'].includes(i.status)).sort((p, q) => (q.status === 'pret') - (p.status === 'pret') || (q.updatedAt || 0) - (p.updatedAt || 0));
+    const pub = x.items.filter(i => i.status === 'publie'), sum = k => pub.reduce((t, i) => t + (C.num(i[k]) || 0), 0), views = sum('views'), favs = sum('favs');
+    const value = pub.reduce((t, i) => t + (C.num(i.targetPrice) || 0) * C.remaining(i), 0), ship = C.shipments(x.items, now).filter(p => p.state === 'a_envoyer').length;
     // Une seule ligne pour toutes les annonces sans chiffres, au lieu d'une par article.
     const blind = a.actions.filter(t => t.kind === 'Chiffres'), acts = a.actions.filter(t => t.kind !== 'Chiffres' && !(t.kind === 'Sauvegarde' && x.items.length < 3));
-    if (blind.length) acts.push({ level: 'gris', kind: 'Vues et favoris', message: `${blind.length} annonce${blind.length > 1 ? 's' : ''} sans chiffres récents`, detail: 'Copie ton dressing Vinted, colle-le ici.', act: 'paste' });
+    if (blind.length) acts.push({ level: 'gris', kind: 'Vues et favoris', message: `${plural(blind.length, 'annonce')} sans chiffres récents`, detail: 'Fais une capture de ton dressing, l\'appli la lit.', act: 'shots' });
     const row = t => `<li class="${t.level}"><button ${t.act ? `data-act="${t.act}"` : t.go ? `data-act="tab" data-v="${t.go}"` : t.itemId ? `data-act="open" data-id="${t.itemId}"` : 'data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : `<span class="mini-pic empty">${BOX}</span>`}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`;
-    const shown = ui.allActs ? acts : acts.slice(0, 3);
+    const shown = ui.allActs ? acts : acts.slice(0, 4), ms = lastMonths(all, 6), max = Math.max(1, ...ms.map(m => Math.abs(m.net)));
     const wait = a.plan.filter(p => p.counters.today && p.counters.nextAt > now).map(p => `${esc(p.account.name)} : prochaine annonce conseillée dans <b data-until="${p.counters.nextAt}">${C.duration(p.counters.nextAt - now).replace(/ /g, '\u00a0')}</b>.`);
-    return `${hint}<header class="gain"><p>Gagné ce mois-ci</p><h1 class="${f.net < 0 ? 'neg' : ''}">${eur(f.net)}</h1><p class="muted">${f.sold ? `${f.sold} vente${f.sold > 1 ? 's' : ''}` : 'Pas encore de vente ce mois-ci'}${all.capital > 0 ? `, ${eur(all.capital)} en stock` : ''}</p></header>
+    const top = pub.filter(i => C.num(i.views) !== null || C.num(i.favs) !== null).sort((p, q) => (C.num(q.favs) || 0) - (C.num(p.favs) || 0) || (C.num(q.views) || 0) - (C.num(p.views) || 0)).slice(0, 5);
+    const stat = (v, l, act) => `<li><button ${act}><b>${v}</b><span>${l}</span></button></li>`;
+    return `${hint}${batchBox()}<div class="dash"><div class="main-col">
+      <section class="money"><div><p>Gagné ce mois-ci</p><h1>${eur(f.net)}</h1><p>${f.sold ? `${plural(f.sold, 'vente')}, ${eur(f.revenue)} encaissés` : 'Pas encore de vente ce mois-ci'}</p>${f.unknown ? `<p>${plural(f.unknown, 'vente')} sans prix d'achat, pas comptée${f.unknown > 1 ? 's' : ''}</p>` : ''}</div><div class="spark" role="img" aria-label="Bénéfice des 6 derniers mois : ${ms.map(m => `${m.label} ${eur(m.net, 0)}`).join(', ')}">${ms.map((m, k) => `<div${k === 5 ? ' class="now"' : ''}><i style="height:${Math.max(4, Math.round(Math.max(0, m.net) / max * 100))}%"></i><span>${m.label}</span></div>`).join('')}</div></section>
+      <ul class="stats">${stat(pub.length, `en ligne, ${eur(value, 0)}`, 'data-act="to-status" data-v="publie"')}${stat(ship, 'colis à envoyer', 'data-act="tab" data-v="colis"')}${stat(views.toLocaleString('fr-FR'), 'vues', 'data-act="rank" data-v="views"')}${stat(favs.toLocaleString('fr-FR'), views ? `favoris, ${(favs / views * 100).toFixed(1).replace('.', ',')} % des vues` : 'favoris', 'data-act="rank" data-v="favs"')}</ul>
       <button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>${wait.length ? `<p class="muted center">${wait.join('<br>')}</p>` : ''}
-      ${acts.length ? `<div class="row between head top"><h2>À faire</h2>${acts.length > 3 ? `<button class="link" data-act="all-acts">${ui.allActs ? 'Réduire' : `Tout voir, ${acts.length}`}</button>` : ''}</div><ul class="todo">${shown.map(row).join('')}</ul>` : ''}
-      ${drafts.length ? `<h2 class="top">À finir</h2><div class="strip">${drafts.slice(0, 12).map(i => `<button data-act="resume" data-id="${i.id}">${pic(i.id, 'full')}<strong>${esc(i.title || 'Sans titre')}</strong><span>${i.status === 'pret' ? 'Prêt à publier' : NEXT[flowStep(i)]}</span></button>`).join('')}</div>` : ''}`;
+      <ul class="quick"><li><button data-act="many"><span class="ico">${I.lot}</span><strong>Lot</strong></button></li><li><label><span class="ico">${I.scan}</span><strong>Lire Vinted</strong>${shotsInput('shop')}</label></li><li><button data-act="tab" data-v="messages"><span class="ico">${I.msg}</span><strong>Répondre</strong></button></li><li><button data-act="tab" data-v="colis"><span class="ico">${I.box}</span><strong>Colis</strong></button></li></ul>${aiCard()}
+      ${top.length ? `<section class="card"><div class="row between"><h2>Ce qui plaît le plus</h2><button class="link" data-act="rank" data-v="favs">Tout voir</button></div>${table(top, true)}</section>` : ''}</div>
+      <div class="side-col">${acts.length ? `<section class="card"><div class="row between"><h2>À faire</h2>${acts.length > 4 ? `<button class="link" data-act="all-acts">${ui.allActs ? 'Réduire' : `Tout voir, ${acts.length}`}</button>` : ''}</div><ul class="todo">${shown.map(row).join('')}</ul></section>` : ''}
+      ${drafts.length ? `<section class="card"><h2>À finir</h2><div class="strip">${drafts.slice(0, 12).map(i => `<button data-act="resume" data-id="${i.id}">${pic(i.id, 'full')}<strong>${esc(i.title || 'Sans titre')}</strong><span>${ui.busy === i.id ? 'L\'IA écrit' : i.status === 'pret' ? 'Prêt à publier' : NEXT[flowStep(i)]}</span></button>`).join('')}</div></section>` : ''}</div></div>`;
+  }
+  // Tableau des annonces : le même sur l'accueil et dans Articles.
+  function table(l, short) {
+    const cell = v => v === null ? '<span class="muted">?</span>' : v.toLocaleString('fr-FR');
+    return `<div class="tablebox"><table class="${short ? 'short' : ''}"><thead><tr><th>Article</th><th>Prix</th><th>Net</th><th>Vues</th><th>Favoris</th><th class="more">En ligne depuis</th></tr></thead><tbody>${l.map(i => { const m = C.margin(i, i.targetPrice, accOf(i.accountId), S.settings), p = C.num(i.targetPrice), on = ui.sel && ui.sel.has(i.id); return `<tr data-act="${ui.sel && !short ? 'pick' : 'open'}" data-id="${i.id}"${on ? ' class="on"' : ''}><td><button data-act="${ui.sel && !short ? 'pick' : 'open'}" data-id="${i.id}"${ui.sel && !short ? ` aria-pressed="${on}"` : ''}>${pic(i.id, 'mini-pic')}<span><strong>${esc(i.title || 'Sans titre')}</strong><small>${C.STATUSES[i.status]}</small></span></button></td><td>${p === null ? '?' : price(p)}</td><td class="${m ? (m.net < 0 ? 'neg' : 'pos') : 'muted'}">${m ? eur(m.net) : '?'}</td><td>${cell(C.num(i.views))}</td><td>${cell(C.num(i.favs))}</td><td class="more">${i.publishedAt ? plural(Math.max(0, Math.floor((Date.now() - i.publishedAt) / C.DAY)), 'jour') : '?'}</td></tr>`; }).join('')}</tbody></table></div>`;
   }
 
   /* ---------- Vendre un article : photo, annonce, prix, publication ---------- */
@@ -106,17 +130,18 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const realPhotos = i => live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce' && !p.ia).length;
   const written = i => (i.title || '').trim() && (i.description || '').trim();
   const flowStep = i => realPhotos(i) < 2 ? 1 : !written(i) || !i.condition ? 2 : C.num(i.targetPrice) === null || C.num(i.buyPrice) === null ? 3 : 4;
-  const CONDITIONS = ['Neuf', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant'];
+  const CONDITIONS = C.CONDITIONS;
   function viewFlow() {
     const i = cur(); if (!i || i.deleted) { ui.tab = 'jour'; return viewDay(); }
     const n = ui.flow, a = accOf(i.accountId), q = (t, s) => `<div class="askrow">${n > 1 ? pic(i.id, 'ask-pic') : ''}<h1 class="ask">${t}</h1></div>${s ? `<p class="muted">${s}</p>` : ''}`;
     let body;
     if (n === 1) body = `${q('Prends ton article en photo', 'De face, puis un peu de côté. Ajoute l\'étiquette et les défauts si tu peux.')}${photosBlock(i, 'reelle')}`;
     if (n === 2) {
-      const h = C.findHalal(i), b = C.findBrands(i), open = written(i) || ui.manual;
-      body = `${q(written(i) ? 'Relis ton annonce' : 'Fais écrire l\'annonce', written(i) ? '' : 'Tes photos partent dans ton application Claude ou ChatGPT avec la demande. Reviens ici avec la réponse.')}
-        <div class="${written(i) ? 'two' : 'one'}"><button class="btn ${written(i) ? '' : 'primary'}" data-act="ai-send">${written(i) ? 'Refaire avec l\'IA' : 'Envoyer à mon IA'}</button><button class="btn" data-act="ai-paste">Coller la réponse</button></div>
-        ${open ? `${(ui.check || []).length ? `<p class="alert">À vérifier toi-même : ${ui.check.map(k => ({ brand: 'la marque', size: 'la taille', material: 'la matière' }[k])).join(', ')}.</p>` : ''}${b.length ? `<p class="alert">Marque citée : ${esc(b.join(', '))}. Garde-la seulement si l'article est authentique.</p>` : ''}${h.length ? `<p class="alert">Mot à vérifier pour le halal : ${esc(h.join(', '))}.</p>` : ''}
+      const h = C.findHalal(i), b = C.findBrands(i), open = written(i) || ui.manual, on = AI.on(), busy = ui.busy === i.id;
+      if (busy) body = `${q('L\'IA regarde tes photos')}<div class="writing" role="status"><p>Elle écrit le titre, la description et estime le prix. Quelques secondes.</p><i></i><i></i><i></i><i></i></div>`;
+      else body = `${q(written(i) ? 'Relis ton annonce' : on ? 'Fais écrire l\'annonce' : 'Fais écrire l\'annonce', written(i) ? '' : on ? 'L\'IA regarde tes photos et remplit tout.' : 'Branche l\'IA gratuite une fois, et cette étape se fait toute seule.')}
+        ${on ? `<div class="one"><button class="btn ${written(i) ? '' : 'primary'}" data-act="ai-write">${written(i) ? 'Réécrire avec l\'IA' : 'Écrire l\'annonce'}</button></div>` : `${aiCard()}<details class="by-hand"${written(i) ? '' : ''}><summary>Faire sans, avec mon appli Claude ou ChatGPT</summary><div class="two"><button class="btn" data-act="ai-send">Envoyer les photos</button><button class="btn" data-act="ai-paste">Coller la réponse</button></div></details>`}
+        ${open ? `${(ui.check || []).length ? `<p class="alert">À vérifier toi-même : ${ui.check.map(k => ({ brand: 'la marque', size: 'la taille', material: 'la matière', condition: 'l\'état' }[k])).join(', ')}.</p>` : ''}${b.length ? `<p class="alert">Marque citée : ${esc(b.join(', '))}. Garde-la seulement si l'article est authentique.</p>` : ''}${h.length ? `<p class="alert">Mot à vérifier pour le halal : ${esc(h.join(', '))}.</p>` : ''}
         <fieldset class="chips"><legend>État de l'article</legend>${CONDITIONS.map(c => `<button type="button" data-act="cond" data-v="${c}" aria-pressed="${i.condition === c}">${c}</button>`).join('')}</fieldset>
         <div class="fields">${field('Titre', 'title', i.title, { wide: 1, ph: 'Veste en jean bleu brut' })}${field('Taille', 'size', i.size)}${field('Marque', 'brand', i.brand, { ph: 'Sans marque' })}${field('Défaut', 'defects', i.defects, { wide: 1, ph: 'Rien à signaler' })}${field('Description', 'description', i.description, { wide: 1, area: 7 })}${field('Hashtags', 'hashtags', i.hashtags, { wide: 1 })}</div>`
           : '<p class="center"><button class="link" data-act="manual">Je préfère écrire moi-même</button></p>'}`;
@@ -124,7 +149,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     if (n === 3) {
       const sug = C.suggestPrice(i, a, S.settings);
       body = `${q('Choisis ton prix')}<div class="fields">${field('Payé', 'buyPrice', i.buyPrice, { num: 1, ph: '4,00' })}${field('Vendu', 'targetPrice', i.targetPrice, { num: 1, ph: '15,00' })}</div><div id="gain">${gainBox(i)}</div>
-        <section class="tip"><h2>Prix chez les autres</h2>${i.marketPrice ? `<p>Prix du milieu : <b>${price(C.num(i.marketPrice))}</b></p>` : '<p class="muted">Ouvre la recherche, sélectionne tout, copie, puis reviens coller.</p>'}<div class="two"><a class="btn" href="${esc(C.searchLink(i))}" target="_blank" rel="noopener noreferrer">Voir sur Vinted</a><button class="btn" data-act="price-paste">Coller les prix</button></div>
+        ${i.aiPrice && !i.marketPrice ? `<div class="hint"><p><b>L'IA estime ${price(i.aiPrice)}</b><br><span class="muted">Une idée, pas un prix de vente constaté.</span></p>${C.num(i.targetPrice) === i.aiPrice ? '' : `<button class="btn small" data-act="use-price" data-v="${i.aiPrice}">Mettre</button>`}</div>` : ''}<section class="tip"><h2>Prix chez les autres</h2>${i.marketPrice ? `<p>Prix du milieu : <b>${price(C.num(i.marketPrice))}</b></p>` : `<p class="muted">${AI.on() ? 'Ouvre la recherche, fais une capture d\'écran, puis donne-la ici.' : 'Ouvre la recherche, sélectionne tout, copie, puis reviens coller.'}</p>`}<div class="two"><a class="btn" href="${esc(C.searchLink(i))}" target="_blank" rel="noopener noreferrer">Voir sur Vinted</a>${AI.on() ? `<label class="btn file">Lire ma capture${shotsInput('price')}</label>` : '<button class="btn" data-act="price-paste">Coller les prix</button>'}</div>
         ${sug && i.marketPrice ? `<div class="row between"><span class="muted">${esc(sug.why)}</span><button class="btn small primary" data-act="use-price" data-v="${sug.price}">Mettre ${price(sug.price)}</button></div>` : ''}</section>`;
     }
     if (n === 4) {
@@ -149,6 +174,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   function flowBar(i) {
     const b = (act, l, off) => `<button class="btn primary" data-act="${act}"${off ? ' disabled' : ''}>${l}</button>`, r = realPhotos(i);
     if (ui.flow === 1) return b('flow-next', r >= 2 ? 'Continuer' : r ? 'Encore une photo' : 'Ajoute deux photos', r < 2);
+    if (ui.flow === 2 && ui.busy === i.id) return b('flow-next', 'L\'IA écrit', true);
     if (ui.flow === 2) return b('flow-next', !written(i) ? 'Il manque le texte' : !i.condition ? 'Choisis l\'état' : 'Continuer', !written(i) || !i.condition);
     if (ui.flow === 3) { const no = C.num(i.targetPrice) === null || C.num(i.buyPrice) === null; return b('flow-next', no ? 'Il manque un prix' : 'Continuer', no); }
     return b('flow-publish', i.ownPhotos ? 'C\'est publié' : 'Coche la case du dessus', !i.ownPhotos);
@@ -179,11 +205,17 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const q = C.norm(ui.q);
     return live(S.items).filter(i => (ui.status === 'actifs' ? ACTIVE.includes(i.status) : ui.status === 'tous' || i.status === ui.status)
       && (!ui.account || i.accountId === ui.account) && (!q || C.norm([i.title, i.category, i.source, i.brand, i.sku, i.location].join(' ')).includes(q)))
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      .sort(SORTS[ui.sort].by);
   }
+  const desc = f => (a, b) => (f(b) ?? -Infinity) - (f(a) ?? -Infinity) || (b.updatedAt || 0) - (a.updatedAt || 0);
+  const SORTS = {
+    recent: { l: 'Récents', by: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) }, favs: { l: 'Favoris', by: desc(i => C.num(i.favs)) }, views: { l: 'Vues', by: desc(i => C.num(i.views)) },
+    net: { l: 'Bénéfice', by: desc(i => (m => m ? m.net : null)(C.margin(i, i.targetPrice, accOf(i.accountId), S.settings))) }, price: { l: 'Prix', by: desc(i => C.num(i.targetPrice)) }, old: { l: 'En ligne depuis longtemps', by: (a, b) => (a.publishedAt || Infinity) - (b.publishedAt || Infinity) || 0 }
+  };
   function rows() {
     const x = ctx(), l = filtered();
     if (!l.length) return '<p class="muted void">Aucun article ici.</p>';
+    if (ui.table) return table(l);
     return `<ul class="rack">${l.map(i => {
       const a = accOf(i.accountId), m = C.margin(i, i.targetPrice, a, S.settings), r = C.risk(i, x), q = C.quantity(i), p = C.num(i.targetPrice);
       const on = ui.sel && ui.sel.has(i.id);
@@ -195,9 +227,9 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const n = {}; live(S.items).forEach(i => { n[i.status] = (n[i.status] || 0) + 1; });
     return `<header class="page row between"><h1>Articles</h1><span class="row"><button class="link" data-act="add">Importer</button><button class="link" data-act="select">${ui.sel ? 'Annuler' : 'Choisir'}</button></span></header>
       <div class="filters"><input type="search" id="q" placeholder="Chercher" aria-label="Chercher un article" value="${esc(ui.q)}">
-      <select data-filter="account" aria-label="Boutique">${accOpts(ui.account, 'Toutes les boutiques')}</select></div>
+      <select data-filter="account" aria-label="Boutique"> ${accOpts(ui.account, 'Toutes les boutiques')}</select><select data-filter="sort" aria-label="Trier">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${k === ui.sort ? ' selected' : ''}>Tri : ${v.l}</option>`).join('')}</select><button class="btn" data-act="table">${ui.table ? 'Voir en photos' : 'Voir en tableau'}</button></div>${batchBox()}
       <div class="tabs" role="group" aria-label="Statut">${[['actifs', 'En cours'], ...Object.entries(C.STATUSES).filter(([k]) => n[k]), ['tous', 'Tous']].map(([k, v]) => `<button data-act="status" data-v="${k}" aria-pressed="${ui.status === k}">${v}${n[k] ? ` <span class="muted">${n[k]}</span>` : ''}</button>`).join('')}</div>
-      <div id="rows">${rows()}</div>${ui.sel ? `<div id="bar" class="sel"><span><b>${ui.sel.size}</b><small>choisi${ui.sel.size > 1 ? 's' : ''}</small></span><button class="btn" data-act="sel-all">Tout</button><button class="btn primary" data-act="bulk"${ui.sel.size ? '' : ' disabled'}>Modifier</button></div>` : ''}`;
+      <div id="rows">${rows()}</div>${ui.sel ? `<div id="bar" class="sel"><span><b>${ui.sel.size}</b><small>choisi${ui.sel.size > 1 ? 's' : ''}</small></span><button class="btn" data-act="sel-all">Tout</button><button class="btn" data-act="ai-lot"${ui.sel.size ? '' : ' disabled'}>IA</button><button class="btn primary" data-act="bulk"${ui.sel.size ? '' : ' disabled'}>Modifier</button></div>` : ''}`;
   }
 
   /* ---------- Fiche article ---------- */
@@ -361,6 +393,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const i = itemOf(ui.msgItem), lot = ui.lot.map(itemOf).filter(x => x && !x.deleted), b = C.bundle(lot, live(S.accounts), S.settings, S.settings.lotPct);
     return `${sub2('Messages', 'plus', 'Plus')}
       <section><label class="f"><span>Article</span><select data-pick="msgItem">${itemOpts(ui.msgItem)}</select></label></section>
+      <section class="card"><h2>Répondre à un acheteur</h2><label class="f"><span>Son message</span><textarea id="buyer" rows="3" placeholder="Bonjour, vous le faites à 10 € ?">${esc(ui.buyer)}</textarea></label><button class="btn primary block gap" data-act="ai-reply"${ui.busy === 'reply' ? ' disabled' : ''}>${ui.busy === 'reply' ? 'L\'IA écrit' : AI.on() ? 'Écrire la réponse' : 'Brancher l\'IA pour répondre'}</button>${ui.reply ? `<div class="reply gap"><p>${esc(ui.reply).replace(/\n/g, '<br>')}</p>${ui.replyNet ? `<p class="muted">À ce prix tu gagnes ${eur(ui.replyNet.net)}. Ton minimum est ${price(ui.replyNet.min)}, il n'est pas dit à l'acheteur.</p>` : ''}<button class="btn block" data-act="copy-reply">Copier</button></div>` : ''}</section>
       <section><h2>Réponse à une offre</h2><div class="fields"><label class="f"><span>Offre reçue, en €</span><input id="offer" inputmode="decimal" value="${esc(ui.offer)}" placeholder="10"></label><label class="check"><input type="checkbox" data-last${ui.last ? ' checked' : ''}><span>Dernier prix</span></label></div><div id="offer-box">${offerBox()}</div></section>
       <section><div class="row between"><h2>Lot de plusieurs articles</h2><button class="link" data-act="lot">Choisir</button></div>${b ? `<div class="reply"><p>${lot.map(x => esc(x.title)).join(', ')}</p><dl><dt>Prix séparés</dt><dd>${eur(b.total)}</dd><dt>Minimum du lot</dt><dd>${eur(b.min)}</dd><dt class="sum">Prix du lot</dt><dd class="sum">${eur(b.price)}</dd></dl><p class="muted">Net ${eur(b.net)}, remise réglée à ${S.settings.lotPct} %.</p><button class="btn primary block" data-act="copy-lot">Copier la proposition</button></div>` : '<p class="muted">Choisis au moins deux articles.</p>'}</section>
       <section><div class="row between"><h2>Réponses rapides</h2><button class="link" data-act="text-edit" data-kind="reponse">Ajouter</button></div>
@@ -422,16 +455,25 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const s = S.settings, n = C.shipments(live(S.items), Date.now()).filter(p => p.state === 'a_envoyer').length;
     const row = (v, label, sub) => `<li><button data-act="tab" data-v="${v}"><span><strong>${label}</strong><small>${sub}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></li>`;
     return `<header class="page"><h1>Plus</h1></header>
-      <ul class="menu">${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
+      <ul class="menu">${row('ia', 'IA', AI.on() ? 'Branchée' : 'À brancher, gratuit')}${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
       <section><h2>Sauvegarde et iPhone</h2><p>Chaque appareil garde ses propres données. Pour passer du PC à l'iPhone, enregistre le fichier ici puis ouvre-le là-bas. La version la plus récente de chaque fiche gagne.</p>
         <p class="muted">${s.lastBackupAt ? `Dernière sauvegarde le ${day(s.lastBackupAt)} à ${hour(s.lastBackupAt)}.` : 'Aucune sauvegarde pour l\'instant.'}</p>
         <div class="row wrap"><button class="btn primary" data-act="backup">Sauvegarder</button><label class="btn file">Ouvrir une sauvegarde<input type="file" accept=".json,application/json" data-import></label></div></section>
-      ${demoOn() ? '<button class="btn danger" data-act="demo-del">Effacer l\'exemple</button>' : ''}<p class="muted small">Version ${VERSION}. L'appli ne se connecte à aucun compte.</p>`;
+      ${demoOn() ? '<button class="btn danger" data-act="demo-del">Effacer l\'exemple</button>' : ''}<p class="muted small">Version ${VERSION}. L'appli ne se connecte jamais à ton compte Vinted.</p>`;
+  }
+  function viewAi() {
+    const head = sub2('IA', 'plus', 'Plus');
+    if (AI.on()) return `${head}<section class="card"><p class="okline"><b>L'IA est branchée sur cet appareil.</b></p><p>Elle écrit les annonces, lit tes captures Vinted et prépare tes réponses.</p><button class="btn danger" data-act="ai-off">Débrancher</button></section><p class="muted">Gratuit dans une limite par jour fixée par Google, qui peut changer. Si elle est atteinte, ça repart le lendemain.</p>`;
+    return `${head}<p>Google donne une clé d'IA gratuite, sans carte bancaire. Tu la colles ici une fois.</p>
+      <ol class="how"><li><b>Ouvre Google AI Studio</b><span>Connecte-toi avec ton compte Google.</span></li><li><b>Crée une clé</b><span>Touche « Create API key ». N'active pas la facturation : sans elle, Google ne peut rien te compter.</span></li><li><b>Copie-la et reviens ici</b><span>Colle-la en dessous.</span></li></ol>
+      <a class="btn block" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Ouvrir Google AI Studio</a>
+      <section class="card gap"><label class="f"><span>Ta clé</span><input id="ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle la clé ici"></label><button class="btn primary block gap" data-act="ai-key">Tester et enregistrer</button></section>
+      <ul class="notes"><li>La clé reste sur cet appareil. Elle n'est pas dans la sauvegarde. Ne l'envoie à personne.</li><li>Les photos et captures que tu donnes à l'IA partent chez Google. Cache les noms et adresses des acheteurs.</li><li>Google demande d'avoir 18 ans pour créer une clé. Elle est pour ton usage à toi.</li></ul>`;
   }
   function viewSettings() {
     const s = S.settings, n = (l, k, h) => `<label class="f"><span>${l}</span><input data-set="${k}" inputmode="decimal" value="${esc((s[k] ?? '').toString().replace('.', ','))}">${h ? `<small>${h}</small>` : ''}</label>`;
     return `${sub2('Réglages', 'plus', 'Plus')}
-      <section><h2>Apparence</h2><div class="seg" role="group" aria-label="Apparence">${[['sombre', 'Sombre'], ['clair', 'Clair'], ['auto', 'Auto']].map(([k, v]) => `<button data-act="theme" data-v="${k}" aria-pressed="${(s.theme || 'sombre') === k}">${v}</button>`).join('')}</div></section>
+      <section><h2>Apparence</h2><div class="seg" role="group" aria-label="Apparence">${[['clair', 'Clair'], ['sombre', 'Sombre'], ['auto', 'Auto']].map(([k, v]) => `<button data-act="theme" data-v="${k}" aria-pressed="${(s.theme || 'clair') === k}">${v}</button>`).join('')}</div></section>
       <section><h2>Argent</h2><div class="fields three">${n('Urssaf, en %', 'urssaf', '12,3 % pour la vente en 2026')}${n('Formation, en %', 'cfp')}${n('Emballage par envoi, en €', 'packaging')}${n('Marge minimum, ×', 'minMultiple')}${n('Remise sur un lot, en %', 'lotPct')}</div>
         <label class="check"><input type="checkbox" data-set="liberatoire"${s.liberatoire ? ' checked' : ''}><span>Versement libératoire de l'impôt, 1 % en plus</span></label></section>
       <section><h2>Délais</h2><div class="fields three">${n('Jours pour envoyer', 'shipDays', 'Compare avec la date de la plateforme')}${n('Annonce morte après, en jours', 'deadDays')}${n('Rappel de sauvegarde, en jours', 'backupEveryDays')}</div></section>`;
@@ -514,7 +556,34 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     back() { ui.itemId = null; render(); scrollTo(0, ui.back || 0); ui.back = 0; },
     async start() { dropEmpty(); const i = blank(); await save('items', i); await log('cree', i); swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = 1; ui.manual = false; ui.check = []; ui.ticks = new Set(); ui.sel = null; }); },
     resume(b) { const i = itemOf(b.dataset.id); swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = i.status === 'pret' ? 4 : flowStep(i); ui.manual = false; ui.check = []; ui.ticks = new Set(); }); },
-    'flow-next'() { const i = cur(); swap(() => { ui.flow = Math.min(4, ui.flow + 1); if (ui.flow === 2 && written(i)) ui.manual = false; }); },
+    'flow-next'() { const i = cur(); swap(() => { ui.flow = Math.min(4, ui.flow + 1); if (ui.flow === 2 && written(i)) ui.manual = false; if (ui.flow === 2 && AI.on() && !written(i) && !ui.busy) setTimeout(() => A['ai-write']()); }); },
+    async 'ai-write'() {
+      const i = cur(), old = structuredClone(i), again = written(i); if (ui.busy) return toast('L\'IA finit une autre annonce');
+      ui.busy = i.id; keepScroll(render);
+      try { const r = await writeWithAi(i); ui.busy = ''; if (ui.itemId === i.id) ui.check = r.check; keepScroll(render); toast('Annonce écrite, relis-la', again ? async () => { await save('items', old); ui.check = []; keepScroll(render); } : null); }
+      catch (e) { ui.busy = ''; keepScroll(render); aiError(e); }
+    },
+    async 'ai-key'() {
+      const k = $('#ai-key').value.trim(), b = $('[data-act=ai-key]'); if (k.length < 20) return toast('Colle la clé entière.', null, true);
+      b.disabled = true; b.textContent = 'Je teste la clé';
+      try { await AI.set(k); render(); scrollTo(0, 0); toast('IA branchée'); } catch (e) { b.disabled = false; b.textContent = 'Tester et enregistrer'; toast(e.message, null, true); }
+    },
+    async 'ai-off'() { if (!await ask('Débrancher l\'IA ?', '<p>La clé est effacée de cet appareil. Supprime-la aussi dans Google AI Studio si tu ne t\'en sers plus.</p>', 'Débrancher', true)) return; await AI.clear(); render(); toast('IA débranchée'); },
+    async 'ai-reply'() {
+      const m = $('#buyer').value.trim(); if (!m) return toast('Colle d\'abord le message de l\'acheteur.', null, true);
+      ui.buyer = m; if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); if (ui.busy) return toast('L\'IA finit une autre annonce');
+      const i = itemOf(ui.msgItem), o = i ? C.offerIn(m) : null, r = o ? C.offerReply(i, o, accOf(i.accountId), S.settings, false) : null;
+      ui.busy = 'reply'; keepScroll(render);
+      try { const t = C.tidyText(await AI.ask(C.buyerPrompt(i, m, o, r && r.text), [], { temperature: 0.5 })); ui.reply = r && C.strayPrice(t, [r.price, o]) !== undefined ? r.text : t; ui.replyNet = r ? r : null; ui.busy = ''; keepScroll(render); }
+      catch (e) { ui.busy = ''; keepScroll(render); aiError(e); }
+    },
+    'copy-reply': () => copy(ui.reply, 'Message'),
+    async 'ai-lot'() { const l = [...ui.sel].map(itemOf).filter(i => i && realPhotos(i) && !written(i)); if (!l.length) return ask('Rien à écrire', '<p>Choisis des brouillons avec photos et sans texte.</p>', 'Compris'); if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); ui.sel = null; writeBatch(l); },
+    many: addMany,
+    async shots() { if (!AI.on()) return pasteStats(); const v = dialog(`<h2>Lire mon Vinted</h2><p>Ouvre ton dressing dans l'appli Vinted, fais défiler et prends des captures d'écran. Choisis-les ici, l'IA relève prix, vues, favoris et articles vendus.</p><div class="stack"><label class="btn primary file">Choisir mes captures${shotsInput('shop')}</label><button value="paste" class="btn">J'ai copié la page sur mon ordinateur</button><button value="cancel" class="btn quiet">Retour</button></div>`); await v; if ($('#dialog').returnValue === 'paste') pasteStats(); },
+    'to-status'(b) { swap(() => { ui.tab = 'articles'; ui.itemId = null; ui.status = b.dataset.v; }); },
+    rank(b) { swap(() => { ui.tab = 'articles'; ui.itemId = null; ui.status = 'publie'; ui.sort = b.dataset.v; ui.table = true; }); },
+    table() { ui.table = !ui.table; keepScroll(render); },
     'flow-back'() { if (ui.flow === 1) return A.tab({ dataset: { v: 'jour' } }); swap(() => { ui.flow--; }); },
     manual() { ui.manual = true; render(); $('[data-k=title]').focus(); },
     'all-acts'() { ui.allActs = !ui.allActs; keepScroll(render); },
@@ -547,9 +616,9 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       await change(i, { status: 'publie', publishedAt: Date.now(), views: null, favs: null, statsAt: null, relist: false }, 'publie', eur(C.num(i.targetPrice)), 'Annonce suivie'); ui.flow = 5; render(); scrollTo(0, 0);
     },
     async add() {
-      const p = dialog('<h2>Ajouter autrement</h2><div class="stack"><button value="many" class="btn primary">Plusieurs, depuis mes photos</button><button value="paste" class="btn">Coller mon dressing Vinted</button><button value="one" class="btn">Une fiche vide</button><button value="cancel" class="btn quiet">Retour</button></div>');
+      const p = dialog('<h2>Importer</h2><div class="stack"><button value="many" class="btn primary">Plusieurs, depuis mes photos</button><button value="paste" class="btn">Lire mon dressing Vinted</button><button value="one" class="btn">Une fiche vide</button><button value="cancel" class="btn quiet">Retour</button></div>');
       await p; const v = $('#dialog').returnValue;
-      if (v === 'one') A.new(); else if (v === 'many') addMany(); else if (v === 'paste') pasteStats();
+      if (v === 'one') A.new(); else if (v === 'many') addMany(); else if (v === 'paste') A.shots();
     },
     async new() { const i = blank(); await save('items', i); await log('cree', i); ui.tab = 'articles'; ui.itemId = i.id; ui.sec = 'fiche'; ui.back = 0; render(); scrollTo(0, 0); $('[data-k=title]').focus(); },
     async month(b) { const i = cur(), v = b.dataset.v; let s = new Set(i.season || []); if (v === 'all') s = s.size === 12 ? new Set() : new Set(MONTHS.map((_, k) => k + 1)); else s.has(+v) ? s.delete(+v) : s.add(+v); i.season = [...s].sort((x, y) => x - y); await save('items', i); keepScroll(render); },
@@ -629,19 +698,20 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   function shipTo(i, saleId, patch, msg, reason) { return change(i, { sales: i.sales.map(s => s.id === saleId ? { ...s, ship: { ...s.ship, ...patch } } : s) }, patch.state === 'envoye' ? 'envoye' : 'statut', reason || msg, msg); }
   async function addMany() {
     const l = texts('modele'); let o = null;
-    await dialog(`<h2>Plusieurs articles d'un coup</h2><p class="muted">Prends tes photos dans l'ordre, article par article. L'appli les découpe et crée les brouillons.</p><div class="fields"><label class="f"><span>Photos par article</span><input name="n" inputmode="numeric" value="4"></label><label class="f"><span>Boutique</span><select name="a">${accOpts(blank().accountId)}</select></label><label class="f"><span>Emplacement</span><input name="loc" placeholder="Étagère B2"></label><label class="f"><span>Modèle</span><select name="t">${opts(Object.fromEntries(l.map(t => [t.id, t.name])), '', 'Aucun')}</select></label><label class="f wide"><span>Photos</span><input type="file" name="f" accept="image/*" multiple required></label></div><p class="err" hidden></p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Créer</button></div>`, fd => {
+    await dialog(`<h2>Plusieurs articles d'un coup</h2><p class="muted">Prends tes photos dans l'ordre, article par article. ${AI.on() ? 'L\'appli les découpe et l\'IA écrit chaque annonce.' : 'L\'appli les découpe et crée les brouillons.'}</p><div class="fields"><label class="f"><span>Photos par article</span><input name="n" inputmode="numeric" value="4"></label><label class="f"><span>Boutique</span><select name="a">${accOpts(blank().accountId)}</select></label><label class="f"><span>Emplacement</span><input name="loc" placeholder="Étagère B2"></label><label class="f"><span>Modèle</span><select name="t">${opts(Object.fromEntries(l.map(t => [t.id, t.name])), '', 'Aucun')}</select></label><label class="f wide"><span>Photos</span><input type="file" name="f" accept="image/*" multiple required></label></div><p class="err" hidden></p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Créer</button></div>`, fd => {
       const files = fd.getAll('f').filter(f => f.size), n = Math.round(C.num(fd.get('n')) || 0), e = $('#dialog .err');
       if (n < 1 || !files.length || files.length % n) { e.hidden = false; e.textContent = n < 1 ? 'Écris le nombre de photos par article.' : !files.length ? 'Choisis tes photos.' : `${files.length} photos ne se divisent pas par ${n}. Il en manque ou il y en a trop.`; return false; }
       o = { files, n, a: fd.get('a'), loc: fd.get('loc').trim(), t: l.find(t => t.id === fd.get('t')) };
     });
-    if (!o) return; const total = o.files.length / o.n; let bad = 0;
+    if (!o) return; const total = o.files.length / o.n, made = []; let bad = 0;
     for (let k = 0; k < total; k++) {
       toast(`Article ${k + 1} sur ${total}`);
       let i = { ...blank(), accountId: o.a, location: o.loc }; if (o.t) i = { ...C.applyTemplate({ ...i, condition: '' }, o.t), accountId: o.a };
-      await save('items', i); await log('cree', i, 'Ajout en lot');
+      await save('items', i); await log('cree', i, 'Ajout en lot'); made.push(i.id);
       if (await addPhotos(i, o.files.slice(k * o.n, (k + 1) * o.n), 'reelle') < o.n) bad++;
     }
     ui.tab = 'articles'; ui.itemId = null; ui.status = 'brouillon'; render(); scrollTo(0, 0); toast(`${total} brouillon${total > 1 ? 's' : ''} créé${total > 1 ? 's' : ''}${bad ? `, ${bad} avec une photo illisible` : ''}`, null, !!bad);
+    if (AI.on()) writeBatch(made.map(itemOf).filter(i => i && realPhotos(i) && !written(i)));
   }
   async function bulkEdit() {
     const l = [...ui.sel].map(itemOf).filter(Boolean); let o = null;
@@ -673,20 +743,59 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     if (!await ask(`${price(m)} au milieu`, `<p>${r.length} annonce${r.length > 1 ? 's' : ''} lue${r.length > 1 ? 's' : ''}, de ${price(min)} à ${price(max)}. Ce sont des prix demandés, pas des ventes.</p>`, 'Utiliser ce prix')) return;
     i.marketPrice = m; await save('items', i); keepScroll(render); toast('Prix du marché noté');
   }
+  /* ---------- IA branchée ---------- */
+  function aiError(e) { if (e.code === 'cle' && !AI.on()) return A.tab({ dataset: { v: 'ia' } }); toast(e.message || 'L\'IA n\'a pas répondu.', null, true); }
+  async function writeWithAi(i, patience) {
+    const imgs = []; for (const f of await photoFiles(i, 4)) imgs.push(await Photo.small(f, 1024));
+    const r = C.parseListing(await AI.ask(C.listingPrompt(i), imgs, { patience })); if (!r) throw new Error('L\'IA n\'a pas reconnu l\'article. Ajoute une photo plus nette.');
+    // Ce que la personne a déjà écrit elle-même passe avant l'IA.
+    const now = itemOf(i.id), keep = {}; for (const k of ['size', 'brand', 'defects', 'dimensions', 'condition']) if ((now[k] || '').toString().trim()) keep[k] = now[k];
+    const f = { ...r.fields, ...keep }; if (f.aiPrice && C.num(now.targetPrice) === null) f.targetPrice = f.aiPrice;
+    await save('items', { ...now, ...f }); return { check: r.check.filter(k => !keep[k]) };
+  }
+  async function writeBatch(l) {
+    if (ui.batch) return toast('Un lot est déjà en cours'); if (!l.length) return;
+    ui.batch = { done: 0, total: l.length }; let ko = 0, stop = null; keepScroll(render);
+    for (const i of l) {
+      try { await writeWithAi(i, 3); } catch (e) { ko++; if (['cle', 'quota', 'reseau'].includes(e.code)) { stop = e; break; } }
+      ui.batch.done++; if (['jour', 'articles'].includes(ui.tab) && !ui.itemId && !$('#dialog').open) keepScroll(render);
+    }
+    const ok = l.filter(i => written(itemOf(i.id))).length; ui.batch = null; if (['jour', 'articles'].includes(ui.tab) && !ui.itemId && !$('#dialog').open) keepScroll(render);
+    toast(stop ? `${plural(ok, 'annonce')} sur ${l.length}. ${stop.message}` : ko ? `${ok} sur ${l.length} écrites, ${ko} à refaire` : `${plural(ok, 'annonce')} écrite${ok > 1 ? 's' : ''}, relis-les`, null, !!(stop || ko));
+  }
+  async function readShots(files, kind) {
+    if ($('#dialog').open) $('#dialog').close('cancel');
+    if (!files.length) return; if (!AI.on()) { toast('Branche d\'abord l\'IA gratuite'); return A.tab({ dataset: { v: 'ia' } }); }
+    toast(`L'IA lit ${files.length > 1 ? 'tes captures' : 'ta capture'}`); const id = ui.itemId;
+    try {
+      let r = []; for (let k = 0; k < files.length; k += 4) { const imgs = []; for (const f of files.slice(k, k + 4)) imgs.push(await Photo.small(f, 1600)); r.push(...C.parseShots(await AI.ask(C.SHOTS_PROMPT, imgs, { json: true, temperature: 0, patience: 1 }))); }
+      if (!r.length) return toast('Aucun prix lisible sur ces captures.', null, true);
+      if (kind === 'shop') return matchRows(r);
+      const i = itemOf(id), l = r.filter(x => !x.sold); if (!i || !l.length) return; i.marketPrice = C.median(l.map(x => x.price)); await save('items', i); keepScroll(render); toast(`${l.length} prix lus, demandés par les vendeurs`);
+    } catch (e) { aiError(e); }
+  }
   async function pasteStats() {
     const r = await askPaste('Coller depuis Vinted', 'Ouvre ton dressing sur Vinted, sélectionne tout, copie, puis colle ici. L\'app lit prix, vues et favoris.', 'Veste en jean, 18,00 €, 120 vues, 6 favoris');
-    if (!r) return;
-    const pub = live(S.items).filter(i => i.status === 'publie'), used = new Set();
+    if (r) matchRows(r);
+  }
+  // Chaque ligne lue va sur un article connu, en crée un, ou est ignorée. Une vente déjà notée n'est jamais comptée deux fois.
+  async function matchRows(r) {
+    const pub = live(S.items).filter(i => ['publie', 'pret', 'brouillon'].includes(i.status) && (i.title || '').trim()), gone = live(S.items).filter(i => i.status === 'vendu'), used = new Set();
     const guess = x => { const c = pub.filter(i => !used.has(i.id)).map(i => ({ i, s: C.similarity(i.title, x.title) + (C.num(i.targetPrice) === x.price ? 0.3 : 0) })).sort((a, b) => b.s - a.s)[0]; if (c && c.s >= 0.6) { used.add(c.i.id); return c.i.id; } return ''; };
-    const l = r.slice(0, 60).map(x => ({ ...x, to: guess(x) })); let pick = null;
-    await dialog(`<h2>${l.length} annonce${l.length > 1 ? 's' : ''} lue${l.length > 1 ? 's' : ''}</h2><p class="muted">Vérifie à quel article va chaque ligne.</p><ul class="match">${l.map((x, k) => `<li><span><strong>${esc(x.title || 'Sans titre')}</strong><small>${price(x.price)}${x.views !== null ? `, ${x.views} vues` : ''}${x.favs !== null ? `, ${x.favs} favoris` : ''}</small></span><select name="m${k}" aria-label="Article"><option value="">Ignorer</option><option value="+"${x.to || !x.title ? '' : ' selected'}>Nouvel article</option>${pub.map(i => `<option value="${i.id}"${i.id === x.to ? ' selected' : ''}>${esc(i.title || 'Sans titre')}</option>`).join('')}</select></li>`).join('')}</ul><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Enregistrer</button></div>`, fd => { pick = l.map((x, k) => ({ ...x, to: fd.get('m' + k) })); });
+    const l = r.slice(0, 60).map(x => { const known = x.sold && gone.some(i => C.similarity(i.title, x.title) >= 0.6); return { ...x, known, to: known ? '' : guess(x) }; }); let pick = null;
+    await dialog(`<h2>${l.length} annonce${l.length > 1 ? 's' : ''} lue${l.length > 1 ? 's' : ''}</h2><p class="muted">Vérifie à quel article va chaque ligne.${l.some(x => x.sold && !x.known) ? ' Une ligne vendue crée la vente et le colis : ignore celles déjà envoyées.' : ''}</p><ul class="match">${l.map((x, k) => `<li><span><strong>${esc(x.title || 'Sans titre')}</strong><small>${price(x.price)}${x.views !== null ? `, ${x.views} vues` : ''}${x.favs !== null ? `, ${plural(x.favs, 'favori')}` : ''}${x.known ? ', vente déjà notée' : x.sold ? ', vendu' : ''}</small></span><select name="m${k}" aria-label="Article"><option value="">Ignorer</option><option value="+"${x.to || x.known || !x.title ? '' : ' selected'}>Nouvel article</option>${pub.map(i => `<option value="${i.id}"${i.id === x.to ? ' selected' : ''}>${esc(i.title || 'Sans titre')}</option>`).join('')}</select></li>`).join('')}</ul><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Enregistrer</button></div>`, fd => { pick = l.map((x, k) => ({ ...x, to: fd.get('m' + k) })); });
     if (!pick) return;
-    let up = 0, add = 0; const v = live(S.accounts).find(a => a.platform === 'vinted' && a.status === 'actif');
+    let up = 0, add = 0, sold = 0; const v = live(S.accounts).find(a => a.platform === 'vinted' && a.status === 'actif');
+    const sale = (i, x) => ({ id: uid(), price: x.price, fees: 0, date: Date.now(), listedAt: i.publishedAt || null, accountId: i.accountId, buyer: '', ship: { state: 'a_envoyer', deadline: Date.now() + S.settings.shipDays * C.DAY } });
     for (const x of pick) {
-      if (x.to === '+') { const i = { ...blank(), title: x.title, targetPrice: x.price, status: 'publie', publishedAt: null, views: x.views, favs: x.favs, statsAt: x.views !== null || x.favs !== null ? Date.now() : null }; if (v) i.accountId = v.id; await save('items', i); await log('cree', i, 'Collé depuis Vinted'); add++; }
-      else if (x.to) { const i = itemOf(x.to); if (x.views !== null) i.views = x.views; if (x.favs !== null) i.favs = x.favs; if (x.views !== null || x.favs !== null) i.statsAt = Date.now(); await save('items', i); up++; }
+      if (!x.to) continue;
+      let i = x.to === '+' ? { ...blank(), title: x.title, targetPrice: x.price, status: 'publie', publishedAt: null, views: null, favs: null, statsAt: null, ...(v ? { accountId: v.id } : {}) } : structuredClone(itemOf(x.to));
+      if (x.to === '+') add++; else { up++; if (!x.sold && i.status !== 'publie') { i.status = 'publie'; i.publishedAt = i.publishedAt || Date.now(); } if (!x.sold) i.targetPrice = x.price; }
+      if (x.views !== null) i.views = x.views; if (x.favs !== null) i.favs = x.favs; if (x.views !== null || x.favs !== null) i.statsAt = Date.now();
+      if (x.sold) { sold++; i.sales = [...(i.sales || []), sale(i, x)]; i.status = C.remaining(i) ? 'publie' : 'vendu'; }
+      await save('items', i); if (x.to === '+') await log('cree', i, 'Lu sur Vinted'); if (x.sold) await log('vendu', i, eur(x.price));
     }
-    render(); toast(`${up} mis à jour, ${add} ajouté${add > 1 ? 's' : ''}`);
+    render(); toast(`${up} mis à jour, ${plural(add, 'ajouté')}${sold ? `, ${plural(sold, 'vendu')}` : ''}`);
   }
   async function loadDemo() {
     const n = Date.now(), d = C.DAY, base = { ...blank(), demo: true, halal: 'ok', condition: 'Neuf', source: 'AliExpress', supplierDays: 14, safetyDays: 4, checks: { stock: true, reviews: true, quality: true } };
@@ -705,9 +814,9 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
 
   const day2 = matchMedia('(prefers-color-scheme:light)');
   function applyTheme() {
-    const t = S.settings.theme || 'sombre', v = t === 'auto' ? (day2.matches ? 'clair' : 'sombre') : t;
+    const t = S.settings.theme || 'clair', v = t === 'auto' ? (day2.matches ? 'clair' : 'sombre') : t;
     document.documentElement.dataset.theme = v;
-    $('meta[name=theme-color]').content = v === 'clair' ? '#ffffff' : '#000000';
+    $('meta[name=theme-color]').content = v === 'clair' ? '#f4f6fb' : '#0b0d12';
   }
   day2.addEventListener('change', () => ui.ready && applyTheme());
 
@@ -718,8 +827,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
   function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
   const wide = matchMedia('(min-width:960px)');
-  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog };
-  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus' };
+  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog, ia: viewAi };
+  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus', ia: 'plus' };
   function render() {
     view().innerHTML = VIEWS[ui.tab](); hydrate(view()); view().className = PARENT[ui.tab] && ui.tab !== 'boutiques' ? 'narrow' : '';
     document.body.classList.toggle('in-item', !!$('#bar'));
@@ -747,7 +856,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (ui.ready && b && !b.disabled && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b); } });
   document.addEventListener('input', e => {
     const t = e.target;
-    if (t.id === 'offer') { ui.offer = t.value; $('#offer-box').innerHTML = offerBox(); }
+    if (t.id === 'buyer') ui.buyer = t.value;
+    else if (t.id === 'offer') { ui.offer = t.value; $('#offer-box').innerHTML = offerBox(); }
     else if (t.id === 'q') { ui.q = t.value; $('#rows').innerHTML = rows(); hydrate($('#rows')); }
     else if (t.dataset.k && t.tagName !== 'SELECT' && t.type !== 'checkbox') onField(t, false);
   });
@@ -760,6 +870,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     else if (t.dataset.filter) { ui[t.dataset.filter] = t.value; render(); }
     else if (t.dataset.slot) { const p = S.photos.find(x => x.id === t.dataset.slot); p.slot = t.value; await save('photos', p); refreshLive(); }
     else if (t.dataset.upload) { const f = [...t.files]; t.value = ''; await upload(f, t.dataset.upload, t.dataset.item, t.dataset.for); }
+    else if (t.dataset.shot) { const f = [...t.files], k = t.dataset.shot; t.value = ''; await readShots(f, k); }
     else if ('import' in t.dataset) { const f = t.files[0]; t.value = ''; if (f) restore(f); }
     else if (t.dataset.set) { const k = t.dataset.set; S.settings[k] = t.type === 'checkbox' ? t.checked : Math.max(0, C.num(t.value) ?? C.DEFAULT_SETTINGS[k]); await saveSettings(); toast('Réglage enregistré'); }
   });
@@ -773,6 +884,9 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     for (const s of ['items', 'accounts', 'events', 'photos', 'texts']) S[s] = await DB.all(s);
     if (!S.texts.length) { S.texts = structuredClone(C.DEFAULT_TEXTS); await DB.putMany('texts', S.texts); }
     const st = await DB.get('kv', 'settings'); if (st) { Object.assign(S.settings, st); delete S.settings.id; }
+    // Nouveau look clair et bleu en version 5 : appliqué une fois, puis le choix de la personne est gardé.
+    if (S.settings.look !== 5) { S.settings.look = 5; S.settings.theme = 'clair'; await saveSettings(); }
+    await AI.load();
     if (!S.accounts.length) {
       const base = { status: 'actif', quotaDay: 3, alertDay: 5, spacingHours: 3, maxDeletesDay: 2, feePct: null, feeFixed: null, updatedAt: 1 };
       S.accounts = [

@@ -207,3 +207,19 @@ test('texte final : ajoute seulement ce qui manque', () => {
   assert.match(C.listingText({ id: 'a', description: 'Vase', defects: 'éclat au col' }, [{ itemId: 'a', kind: 'annonce', ia: true }]), /Défaut : éclat au col\nPhotos : décor retouché/);
   assert.ok(C.searchLink({ title: 'Veste & jean' }).endsWith('Veste%20%26%20jean')); assert.match(C.listingPrompt({ size: 'L' }), /Taille : L/);
 });
+
+test('annonce IA : état et prix estimé, état toujours à vérifier', () => {
+  const r = C.parseListing('Titre : Veste bleue\nÉtat : Très bon état\nPrix : environ 18,50 €\nDescription : Veste.');
+  assert.equal(r.fields.condition, 'Très bon état'); assert.equal(r.fields.aiPrice, 18.5); assert.deepEqual(r.check, ['condition']);
+  assert.equal('aiPrice' in C.parseListing('Titre : Veste\nPrix : à vérifier').fields, false);
+});
+test('captures : JSON propre, doublons retirés, réponse abîmée', () => {
+  const r = C.parseShots('```json\n{"annonces":[{"titre":"Veste  en jean","prix":"18,00 €","vues":120,"favoris":"6","statut":"en ligne"},{"titre":"Veste en jean","prix":18,"vues":120,"favoris":6,"statut":"en ligne"},{"titre":"Sac","prix":12,"vues":null,"favoris":null,"statut":"Vendu"},{"titre":"Sans prix","prix":null}]}\n```');
+  assert.deepEqual(r, [{ title: 'Veste en jean', price: 18, views: 120, favs: 6, sold: false }, { title: 'Sac', price: 12, views: null, favs: null, sold: true }]);
+  assert.deepEqual(C.parseShots('désolé'), []); assert.deepEqual(C.parseShots(''), []); assert.equal(C.parseShots('Voici : [{"titre":"A","prix":3}] fin').length, 1);
+});
+test('réponse acheteur : le prix vient des règles, un prix inventé est repéré', () => {
+  assert.equal(C.offerIn('Bonjour vous le faites à 10 € ?'), 10); assert.equal(C.offerIn('dispo en taille 38 ?'), null); assert.equal(C.offerIn('10,50e possible'), 10.5);
+  assert.equal(C.strayPrice('Je peux descendre à 13 €.', [13, 10]), undefined); assert.equal(C.strayPrice('Allez, 8 euros et c\'est bon.', [13, 10]), 8);
+  assert.match(C.buyerPrompt({ title: 'Veste', targetPrice: 15 }, 'dispo ?', null, null), /Ne propose aucune baisse/);
+});

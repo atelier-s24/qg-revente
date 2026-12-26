@@ -1,13 +1,14 @@
 # QG Revente
 
-Je prends mon article en photo, l'appli prépare l'annonce, montre le bénéfice, puis suit la vente. Marche sur iPhone, iPad et PC, même sans connexion.
+Je prends mon article en photo, l'IA écrit l'annonce, l'appli montre le bénéfice et suit la vente. Marche sur iPhone, iPad et PC.
 
-1. Photos : recadrées, sans position GPS.
-2. Annonce : les photos et une demande partent dans mon appli d'IA, je colle la réponse.
-3. Prix : bénéfice affiché après achat et Urssaf.
-4. Publication : je copie chaque ligne dans l'annonce et je publie moi-même.
+- Annonce : titre, description, état et prix estimé écrits à partir des photos.
+- Lot : 20 photos deviennent 5 annonces, écrites à la suite.
+- Lire Vinted : l'IA relève prix, vues, favoris et ventes sur mes captures d'écran. Aucun robot ne visite le site.
+- Réponses aux acheteurs : l'IA écrit, l'appli tient mon prix minimum.
+- Tableau de bord, tri, colis, stock, compta.
 
-Ensuite : offres, colis, stock, compta et conseils sur les annonces qui dorment.
+L'IA est Google Gemini, avec ma propre clé gratuite, collée dans Plus > IA. Elle reste dans l'appareil : ni dans ce dépôt, ni dans les sauvegardes. Les photos et captures données à l'IA partent chez Google.
 
 Ce dépôt contient seulement l'application vide. Les articles, les photos et les comptes restent dans l'appareil. Aucune clé, aucun mot de passe, aucun robot.
 
@@ -29,6 +30,7 @@ Plus, puis Sauvegarder. Mets le fichier dans iCloud Drive. Sur l'autre appareil 
 | `core.test.js` | Tests des règles : `npm test` |
 | `db.js` | Base locale |
 | `photo.js` | Recadrage et nettoyage des photos réelles |
+| `ai.js` | Appel à l'IA avec la clé de l'utilisateur |
 | `app.js`, `style.css`, `index.html` | Interface |
 | `sw.js`, `manifest.webmanifest` | Installation et mode hors ligne |
 | `serve.js` | Essai sur le PC : `npm start` |

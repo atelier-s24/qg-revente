@@ -37,5 +37,15 @@
     const { img, url } = await load(file);
     try { return { data: await file.arrayBuffer(), type: file.type || 'image/jpeg', hash: hash(img) }; } finally { URL.revokeObjectURL(url); }
   }
-  window.Photo = { clean, keep };
+  // Copie réduite en base64, pour l'IA. Le côté le plus long fait au plus `max` pixels, sans métadonnées.
+  async function small(file, max) {
+    const { img, url } = await load(file);
+    try {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.82).split(',')[1];
+    } finally { URL.revokeObjectURL(url); }
+  }
+  window.Photo = { clean, keep, small };
 })();
