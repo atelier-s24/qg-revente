@@ -1,6 +1,13 @@
 # QG Revente
 
-Mon tableau de bord de revente : stock, marges, rythme de publication, photos, contrôle des annonces, offres, messages, modèles, colis, compta et preuves. Marche sur iPhone, iPad et PC, même sans connexion.
+Je prends mon article en photo, l'appli prépare l'annonce, montre le bénéfice, puis suit la vente. Marche sur iPhone, iPad et PC, même sans connexion.
+
+1. Photos : recadrées, sans position GPS.
+2. Annonce : les photos et une demande partent dans mon appli d'IA, je colle la réponse.
+3. Prix : bénéfice affiché après achat et Urssaf.
+4. Publication : je copie chaque ligne dans l'annonce et je publie moi-même.
+
+Ensuite : offres, colis, stock, compta et conseils sur les annonces qui dorment.
 
 Ce dépôt contient seulement l'application vide. Les articles, les photos et les comptes restent dans l'appareil. Aucune clé, aucun mot de passe, aucun robot.
 
@@ -28,6 +35,8 @@ Plus, puis Sauvegarder. Mets le fichier dans iCloud Drive. Sur l'autre appareil 
 
 ## Limites
 
+- L'appli ne publie rien à ma place et n'est pas reliée à Vinted.
+- L'IA peut se tromper : relire la marque, la taille et l'état.
 - Les prix du marché viennent d'un texte que tu colles. Ce sont des prix demandés, pas des ventes.
 - Les scores sont une aide au tri, pas une prévision.
 - Taux Urssaf réglé à 12,3 % plus 0,1 % de formation, à revoir chaque année dans Plus.

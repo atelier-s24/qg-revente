@@ -405,6 +405,62 @@
     ['souci', 'Réclamation', 'Bonjour, désolé pour ce souci. Pouvez-vous m\'envoyer une photo de l\'article et une photo du colis ? Je regarde tout de suite.']
   ].map(([id, name, text]) => ({ id: 'rep-' + id, kind: 'reponse', name, text, uses: 0, updatedAt: 1 }));
 
+  /* ---------- Annonce écrite par l'IA à partir des photos : on prépare la demande, on lit la réponse ---------- */
+  function tidyText(t) {
+    return (t || '').replace(/\*\*|__|^#+\s+/gm, '').replace(/\s*\(([^()]*)\)/g, ', $1').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/[\[\]{}【】★☆✨🔥]/gu, '')
+      .replace(/ ,/g, ',').replace(/,\s*([.,;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '').trim();
+  }
+  function listingPrompt(item) {
+    const known = [['Taille', item.size], ['Marque', item.brand], ['Défaut', item.defects], ['Dimensions', item.dimensions]].filter(x => (x[1] || '').toString().trim()).map(x => `${x[0]} : ${x[1]}`).join('\n');
+    return `Voici les photos d'un article que je vends. Décris seulement ce que tu vois. N'invente rien : si tu n'es pas sûr, écris « à vérifier ».${known ? `\n\nCe que je sais déjà :\n${known}` : ''}
+
+Réponds exactement avec ces lignes, sans rien ajouter autour :
+Titre : 20 à 70 caractères, avec le type, la couleur et la matière
+Catégorie : une seule parmi ${CATEGORIES.join(', ')}
+Marque : lue sur l'étiquette, sinon « à vérifier »
+Taille : lue sur l'étiquette, sinon « à vérifier »
+Couleur :
+Matière :
+Défauts : ceux que tu vois, sinon « aucun »
+Description : 3 à 5 phrases courtes et concrètes
+Hashtags : 5
+
+Règles : pas de parenthèse, pas de tiret long, pas de « je vends », pas de formule publicitaire, aucune promesse de délai d'envoi. Cite les défauts clairement.`;
+  }
+  const AI_KEYS = { titre: 'title', categorie: 'category', marque: 'brand', taille: 'size', couleur: 'color', couleurs: 'color', matiere: 'material', matieres: 'material', defaut: 'defects', defauts: 'defects', 'defauts visibles': 'defects', description: 'description', hashtags: 'hashtags' };
+  function parseListing(text) {
+    const raw = {}; let key = null;
+    for (const line of (text || '').split(/\r?\n/)) {
+      const m = /^[\s*\-•#>\d.]*([A-Za-zÀ-ÿ ]{4,18}?)\s*\**\s*:\s*\**\s*(.*)$/.exec(line), k = m && AI_KEYS[norm(m[1]).trim()];
+      if (k) { key = k; raw[k] = m[2]; } else if (key === 'description' || (key && !raw[key] && line.trim())) raw[key] += (raw[key] ? '\n' : '') + line;
+    }
+    if (!raw.title && !raw.description) return null;
+    const fields = {}, check = [];
+    for (const k of new Set(Object.values(AI_KEYS))) {
+      if (raw[k] === undefined) continue;
+      const v = tidyText(raw[k]).replace(/^[«"“]\s*|\s*[»"”]$/g, '').replace(/\n{3,}/g, '\n\n').trim(), n = norm(v).replace(/[«»".]/g, '').trim();
+      if (!v || /^(a verifier|inconnue?|non visible|non precisee?|n\/?a|-|\?)$/.test(n)) { if (['brand', 'size', 'material'].includes(k)) check.push(k); continue; }
+      if (k === 'defects' && /^aucune?( defaut)?( visible)?$/.test(n)) continue;
+      if (k === 'brand' && /^(sans marque|aucune)$/.test(n)) continue;
+      if (k === 'category') { const c = CATEGORIES.find(x => norm(x) === n) || CATEGORIES.find(x => n.includes(norm(x))); if (c) fields[k] = c; continue; }
+      fields[k] = v;
+    }
+    return { fields, check };
+  }
+  // Texte final à coller : description, puis les infos sûres qu'elle ne dit pas déjà.
+  function listingText(item, photos) {
+    const d = (item.description || '').trim(), has = v => norm(d).includes(norm(v)), l = [];
+    if (item.condition && !has('état :') && !has(item.condition)) l.push(`État : ${item.condition}`);
+    if ((item.size || '').trim() && !new RegExp(`(^|[^a-z0-9])${norm(item.size).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(norm(d))) l.push(`Taille : ${item.size.trim()}`);
+    if ((item.dimensions || '').trim() && !has(item.dimensions)) l.push(`Dimensions : ${item.dimensions.trim()}`);
+    if ((item.defects || '').trim() && !/defaut|tache|trou|rayure|accroc|usure|marque au/.test(norm(d))) l.push(`Défaut : ${item.defects.trim()}`);
+    const ph = (photos || []).filter(p => !p.deleted && p.itemId === item.id && p.kind === 'annonce');
+    if (ph.some(p => p.ia) && !has('décor retouché')) l.push('Photos : décor retouché sur certaines, les autres sont prises telles quelles');
+    return [d, l.join('\n'), (item.hashtags || '').trim()].filter(Boolean).join('\n\n');
+  }
+  const SELL_LINKS = { vinted: 'https://www.vinted.fr/items/new', leboncoin: 'https://www.leboncoin.fr/deposer-une-annonce', ebay: 'https://www.ebay.fr/sl/sell' };
+  const searchLink = item => 'https://www.vinted.fr/catalog?search_text=' + encodeURIComponent((item.title || '').split(/\s+/).slice(0, 5).join(' '));
+
   /* ---------- Rangement et colis ---------- */
   function nextSku(items) {
     const n = items.reduce((a, i) => { const m = /^P(\d+)$/i.exec((i.sku || '').trim()); return m ? Math.max(a, +m[1]) : a; }, 0);
@@ -617,5 +673,5 @@ Rendu : photo de téléphone nette et simple. Aucun humain, aucune main, aucun a
 
   return { HOUR, DAY, STATUSES, ORIGINS, PLATFORMS, CATEGORIES, PHOTO_SLOTS, DEFAULT_SETTINGS, num, round2, startOfDay, startOfMonth, quantity, remaining, liveSales,
     unitCost, margin, saleNet, finance, counters, timing, duration, canRemove, categoryRepeat, platformRules, accountsAlert, checkText, findBrands, findHalal,
-    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
+    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, tidyText, listingPrompt, parseListing, listingText, SELL_LINKS, searchLink, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
 });

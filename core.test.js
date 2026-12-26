@@ -193,3 +193,17 @@ test('compta : par trimestre, sans les ventes personnelles', () => {
   assert.equal(r.length, 4); assert.deepEqual([r[0].revenue, r[0].purchases, r[0].charges], [15, 42, 1.86]);
   assert.deepEqual([r[1].revenue, r[1].refunds, r[1].left], [20, 15, 15.52]); assert.equal(C.accounting([it], S, 2025, 'mois').every(x => !x.revenue), true);
 });
+test('réponse de l\'IA : lue, nettoyée, doutes signalés', () => {
+  const r = C.parseListing('Bien sûr !\n**Titre :** Veste en jean bleu brut (coupe droite)\n- Catégorie : Vêtements\nMarque : à vérifier\nTaille : M\nCouleur : Bleu\nMatière : Coton\nDéfauts : aucun\nDescription : Veste en jean épais \u2014 deux poches.\nBoutons en métal.\n\nPorte bien.\nHashtags : #veste #jean');
+  assert.equal(r.fields.title, 'Veste en jean bleu brut, coupe droite'); assert.equal(r.fields.category, 'Vêtements'); assert.equal(r.fields.size, 'M');
+  assert.equal(r.fields.description, 'Veste en jean épais, deux poches.\nBoutons en métal.\n\nPorte bien.'); assert.equal(r.fields.hashtags, '#veste #jean');
+  assert.deepEqual(r.check, ['brand']); assert.equal('defects' in r.fields, false); assert.equal(C.checkText(r.fields).length, 0);
+  assert.equal(C.parseListing('Je ne vois pas de photo.'), null);
+  assert.equal(C.parseListing('Titre :\nVase bleu en verre\nDescription :\nVase haut.').fields.title, 'Vase bleu en verre');
+});
+test('texte final : ajoute seulement ce qui manque', () => {
+  const t = C.listingText({ id: 'a', description: 'Veste en bon état.', condition: 'Bon état', size: 'M', hashtags: '#veste' }, []);
+  assert.equal(t, 'Veste en bon état.\n\nTaille : M\n\n#veste');
+  assert.match(C.listingText({ id: 'a', description: 'Vase', defects: 'éclat au col' }, [{ itemId: 'a', kind: 'annonce', ia: true }]), /Défaut : éclat au col\nPhotos : décor retouché/);
+  assert.ok(C.searchLink({ title: 'Veste & jean' }).endsWith('Veste%20%26%20jean')); assert.match(C.listingPrompt({ size: 'L' }), /Taille : L/);
+});

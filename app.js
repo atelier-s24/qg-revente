@@ -12,9 +12,9 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '3.3';
+  const VERSION = '4.0';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
-  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois' };
+  const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false };
   const urls = new Map();
   const live = l => l.filter(x => !x.deleted);
   const ctx = () => ({ items: live(S.items), accounts: live(S.accounts), events: live(S.events), photos: live(S.photos), settings: S.settings, now: Date.now() });
@@ -81,22 +81,88 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const price = n => n === null ? '?' : n.toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
 
   /* ---------- Aujourd'hui ---------- */
+  const CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></svg>';
   function viewDay() {
-    const x = ctx(), a = C.audit(x);
-    const used = a.plan.filter(p => p.counters.total || x.items.some(i => i.accountId === p.account.id));
-    const order = Object.keys(C.PLATFORMS), rank = p => (p.ready.length ? 0 : 10) + order.indexOf(p.account.platform);
-    const shops = (used.length ? used : a.plan).slice().sort((p, q) => rank(p) - rank(q)).map(p => {
-      const c = p.counters, wait = c.nextAt > x.now, first = p.ready[0];
-      return `<li><button class="sh" data-act="shop" data-id="${p.account.id}"><span><strong>${esc(p.account.name)}</strong>${!c.left ? '<span class="st">Terminé pour aujourd\'hui</span>' : wait ? `<span class="st">Prochaine dans <b data-until="${c.nextAt}">${C.duration(c.nextAt - x.now)}</b></span>` : '<span class="st ok">Tu peux publier</span>'}</span><span class="left"><b>${c.left}</b>à poster</span></button>
-        ${first ? `<button class="go" data-act="open" data-id="${first.item.id}">${pic(first.item.id, 'mini-pic')}<span>${esc(first.item.title)}<small>${p.waiting > 1 ? `${p.waiting} articles prêts` : 'Prêt à publier'}</small></span></button>` : ''}</li>`;
-    }).join('');
-    const acts = a.actions.map(t => `<li class="${t.level}"><${t.go ? `button data-act="tab" data-v="${t.go}"` : t.itemId ? `button data-act="open" data-id="${t.itemId}"` : 'button data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : '<span class="mini-pic empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.500L12 15l4.5-4.500M5 19.500h14"/></svg></span>'}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`).join('');
-    return `${installHint()}
-      <header class="page"><h1>Aujourd'hui</h1><p class="muted">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</p></header>
-      ${(n => n ? `<button class="go" data-act="tab" data-v="colis"><span class="mini-pic empty">${BOX}</span><span>${n} colis à envoyer<small>Date limite et emplacement</small></span></button>` : '')(C.shipments(x.items, x.now).filter(p => p.state === 'a_envoyer').length)}
-      ${shops ? `<ul class="today">${shops}</ul>` : '<p class="muted">Aucune boutique active.</p>'}
-      ${!x.items.length ? '<section class="start"><h2>Ajoute ton premier article</h2><p>Ou charge un exemple chiffré pour voir comment tout marche.</p><div class="row wrap"><button class="btn primary" data-act="new">Ajouter un article</button><button class="btn" data-act="demo">Charger l\'exemple</button></div></section>'
-        : `<div class="row between head"><h2>À faire</h2><button class="link" data-act="paste">Mettre à jour les vues</button></div>${acts ? `<ul class="todo">${acts}</ul>` : '<p class="muted">Rien d\'urgent. Prépare un brouillon.</p>'}`}`;
+    const x = ctx(), now = x.now, hint = installHint();
+    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce est prête.</h1></header><button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>
+      <ol class="how"><li><b>Photo</b><span>Deux photos de l'article suffisent.</span></li><li><b>Annonce</b><span>Ton IA écrit le titre et le texte. Tu colles, c'est rempli.</span></li><li><b>Prix</b><span>Tu vois ton bénéfice avant de publier.</span></li><li><b>Suivi</b><span>L'appli te dit quoi baisser, refaire ou envoyer.</span></li></ol>
+      <p class="center"><button class="link" data-act="demo">Voir avec un exemple</button></p>`;
+    const a = C.audit(x), f = C.finance(x.items, x.accounts, S.settings, { from: C.startOfMonth(now) }), all = C.finance(x.items, x.accounts, S.settings, {});
+    const drafts = x.items.filter(i => ['brouillon', 'controle', 'pret'].includes(i.status)).sort((p, q) => (q.status === 'pret') - (p.status === 'pret') || (q.updatedAt || 0) - (p.updatedAt || 0));
+    // Une seule ligne pour toutes les annonces sans chiffres, au lieu d'une par article.
+    const blind = a.actions.filter(t => t.kind === 'Chiffres'), acts = a.actions.filter(t => t.kind !== 'Chiffres' && !(t.kind === 'Sauvegarde' && x.items.length < 3));
+    if (blind.length) acts.push({ level: 'gris', kind: 'Vues et favoris', message: `${blind.length} annonce${blind.length > 1 ? 's' : ''} sans chiffres récents`, detail: 'Copie ton dressing Vinted, colle-le ici.', act: 'paste' });
+    const row = t => `<li class="${t.level}"><button ${t.act ? `data-act="${t.act}"` : t.go ? `data-act="tab" data-v="${t.go}"` : t.itemId ? `data-act="open" data-id="${t.itemId}"` : 'data-act="backup"'}>${t.itemId ? pic(t.itemId, 'mini-pic') : `<span class="mini-pic empty">${BOX}</span>`}<span class="t"><em>${esc(t.kind)}</em><strong>${esc(t.message)}</strong><span>${esc(t.detail)}</span></span></button></li>`;
+    const shown = ui.allActs ? acts : acts.slice(0, 3);
+    const wait = a.plan.filter(p => p.counters.today && p.counters.nextAt > now).map(p => `${esc(p.account.name)} : prochaine annonce conseillée dans <b data-until="${p.counters.nextAt}">${C.duration(p.counters.nextAt - now).replace(/ /g, '\u00a0')}</b>.`);
+    return `${hint}<header class="gain"><p>Gagné ce mois-ci</p><h1 class="${f.net < 0 ? 'neg' : ''}">${eur(f.net)}</h1><p class="muted">${f.sold ? `${f.sold} vente${f.sold > 1 ? 's' : ''}` : 'Pas encore de vente ce mois-ci'}${all.capital > 0 ? `, ${eur(all.capital)} en stock` : ''}</p></header>
+      <button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>${wait.length ? `<p class="muted center">${wait.join('<br>')}</p>` : ''}
+      ${acts.length ? `<div class="row between head top"><h2>À faire</h2>${acts.length > 3 ? `<button class="link" data-act="all-acts">${ui.allActs ? 'Réduire' : `Tout voir, ${acts.length}`}</button>` : ''}</div><ul class="todo">${shown.map(row).join('')}</ul>` : ''}
+      ${drafts.length ? `<h2 class="top">À finir</h2><div class="strip">${drafts.slice(0, 12).map(i => `<button data-act="resume" data-id="${i.id}">${pic(i.id, 'full')}<strong>${esc(i.title || 'Sans titre')}</strong><span>${i.status === 'pret' ? 'Prêt à publier' : NEXT[flowStep(i)]}</span></button>`).join('')}</div>` : ''}`;
+  }
+
+  /* ---------- Vendre un article : photo, annonce, prix, publication ---------- */
+  const NEXT = { 1: 'Photos à ajouter', 2: 'Annonce à écrire', 3: 'Prix à choisir', 4: 'Reste à publier' };
+  const realPhotos = i => live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce' && !p.ia).length;
+  const written = i => (i.title || '').trim() && (i.description || '').trim();
+  const flowStep = i => realPhotos(i) < 2 ? 1 : !written(i) || !i.condition ? 2 : C.num(i.targetPrice) === null || C.num(i.buyPrice) === null ? 3 : 4;
+  const CONDITIONS = ['Neuf', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant'];
+  function viewFlow() {
+    const i = cur(); if (!i || i.deleted) { ui.tab = 'jour'; return viewDay(); }
+    const n = ui.flow, a = accOf(i.accountId), q = (t, s) => `<div class="askrow">${n > 1 ? pic(i.id, 'ask-pic') : ''}<h1 class="ask">${t}</h1></div>${s ? `<p class="muted">${s}</p>` : ''}`;
+    let body;
+    if (n === 1) body = `${q('Prends ton article en photo', 'De face, puis un peu de côté. Ajoute l\'étiquette et les défauts si tu peux.')}${photosBlock(i, 'reelle')}`;
+    if (n === 2) {
+      const h = C.findHalal(i), b = C.findBrands(i), open = written(i) || ui.manual;
+      body = `${q(written(i) ? 'Relis ton annonce' : 'Fais écrire l\'annonce', written(i) ? '' : 'Tes photos partent dans ton application Claude ou ChatGPT avec la demande. Reviens ici avec la réponse.')}
+        <div class="${written(i) ? 'two' : 'one'}"><button class="btn ${written(i) ? '' : 'primary'}" data-act="ai-send">${written(i) ? 'Refaire avec l\'IA' : 'Envoyer à mon IA'}</button><button class="btn" data-act="ai-paste">Coller la réponse</button></div>
+        ${open ? `${(ui.check || []).length ? `<p class="alert">À vérifier toi-même : ${ui.check.map(k => ({ brand: 'la marque', size: 'la taille', material: 'la matière' }[k])).join(', ')}.</p>` : ''}${b.length ? `<p class="alert">Marque citée : ${esc(b.join(', '))}. Garde-la seulement si l'article est authentique.</p>` : ''}${h.length ? `<p class="alert">Mot à vérifier pour le halal : ${esc(h.join(', '))}.</p>` : ''}
+        <fieldset class="chips"><legend>État de l'article</legend>${CONDITIONS.map(c => `<button type="button" data-act="cond" data-v="${c}" aria-pressed="${i.condition === c}">${c}</button>`).join('')}</fieldset>
+        <div class="fields">${field('Titre', 'title', i.title, { wide: 1, ph: 'Veste en jean bleu brut' })}${field('Taille', 'size', i.size)}${field('Marque', 'brand', i.brand, { ph: 'Sans marque' })}${field('Défaut', 'defects', i.defects, { wide: 1, ph: 'Rien à signaler' })}${field('Description', 'description', i.description, { wide: 1, area: 7 })}${field('Hashtags', 'hashtags', i.hashtags, { wide: 1 })}</div>`
+          : '<p class="center"><button class="link" data-act="manual">Je préfère écrire moi-même</button></p>'}`;
+    }
+    if (n === 3) {
+      const sug = C.suggestPrice(i, a, S.settings);
+      body = `${q('Choisis ton prix')}<div class="fields">${field('Payé', 'buyPrice', i.buyPrice, { num: 1, ph: '4,00' })}${field('Vendu', 'targetPrice', i.targetPrice, { num: 1, ph: '15,00' })}</div><div id="gain">${gainBox(i)}</div>
+        <section class="tip"><h2>Prix chez les autres</h2>${i.marketPrice ? `<p>Prix du milieu : <b>${price(C.num(i.marketPrice))}</b></p>` : '<p class="muted">Ouvre la recherche, sélectionne tout, copie, puis reviens coller.</p>'}<div class="two"><a class="btn" href="${esc(C.searchLink(i))}" target="_blank" rel="noopener noreferrer">Voir sur Vinted</a><button class="btn" data-act="price-paste">Coller les prix</button></div>
+        ${sug && i.marketPrice ? `<div class="row between"><span class="muted">${esc(sug.why)}</span><button class="btn small primary" data-act="use-price" data-v="${sug.price}">Mettre ${price(sug.price)}</button></div>` : ''}</section>`;
+    }
+    if (n === 4) {
+      const t = (k, l, v) => `<li><button data-act="give" data-v="${k}" class="${ui.ticks.has(k) ? 'ok' : ''}"><i></i><span><strong>${l}</strong><small>${v}</small></span><em>${k === 'photos' ? 'Envoyer' : 'Copier'}</em></button></li>`, link = C.SELL_LINKS[a && a.platform];
+      body = `${q('Mets-la en ligne', 'Touche chaque ligne dans l\'ordre, et colle dans l\'annonce.')}
+        <label class="f"><span>Où ?</span><select data-k="accountId">${accOpts(i.accountId, 'Choisir')}</select></label>
+        ${link ? `<a class="btn block gap" href="${link}" target="_blank" rel="noopener noreferrer">Ouvrir ${esc(C.PLATFORMS[a.platform])}</a>` : ''}
+        <ul class="give">${t('photos', 'Photos', `${live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce').length} photos propres, sans position GPS`)}${t('titre', 'Titre', esc(i.title))}${t('texte', 'Description', esc(C.listingText(i, S.photos).slice(0, 90)) + '…')}${t('prix', 'Prix', price(C.num(i.targetPrice)))}</ul>
+        ${check('Les photos montrent bien cet article, défauts compris', 'ownPhotos', i.ownPhotos)}`;
+    }
+    if (n === 5) {
+      const m = C.margin(i, i.targetPrice, a, S.settings);
+      return `<div class="done"><div class="tickbig"></div><h1>C'est en ligne</h1><p>${m ? `S'il part à ${price(C.num(i.targetPrice))}, tu gagnes <b>${eur(m.net)}</b>.` : ''}</p><p class="muted">Dans 7 jours, l'accueil te dira s'il faut baisser le prix ou refaire les photos.</p><button class="hero-btn" data-act="start">${CAM}<span>Vendre un autre article</span></button><button class="btn block" data-act="tab" data-v="jour">Retour à l'accueil</button></div>`;
+    }
+    return `<header class="flow"><button class="round" data-act="flow-back" aria-label="${n === 1 ? 'Fermer' : 'Étape précédente'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n === 1 ? 'M6 6l12 12M18 6L6 18' : 'M14.5 5.5L8 12l6.5 6.5'}"/></svg></button><div class="steps" role="img" aria-label="Étape ${n} sur 4">${[1, 2, 3, 4].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</div><button class="link" data-act="open" data-id="${i.id}" data-full="1">Fiche</button></header>
+      <div class="flow-body">${body}</div><div id="bar" class="flowbar">${flowBar(i)}</div>`;
+  }
+  function gainBox(i) {
+    const m = C.margin(i, i.targetPrice, accOf(i.accountId), S.settings);
+    return m ? `<p class="gainbox"><span>Tu gagnes</span><b class="${m.net < 0 ? 'neg' : m.net > 0 ? 'pos' : ''}">${eur(m.net)}</b><small>après ${eur(m.cost)} d'achat${m.charges ? ` et ${eur(m.charges)} d'Urssaf` : ''}${m.commission ? ` et ${eur(m.commission)} de commission` : ''}</small></p>` : '<p class="gainbox"><span>Écris les deux prix pour voir ton bénéfice.</span></p>';
+  }
+  function flowBar(i) {
+    const b = (act, l, off) => `<button class="btn primary" data-act="${act}"${off ? ' disabled' : ''}>${l}</button>`, r = realPhotos(i);
+    if (ui.flow === 1) return b('flow-next', r >= 2 ? 'Continuer' : r ? 'Encore une photo' : 'Ajoute deux photos', r < 2);
+    if (ui.flow === 2) return b('flow-next', !written(i) ? 'Il manque le texte' : !i.condition ? 'Choisis l\'état' : 'Continuer', !written(i) || !i.condition);
+    if (ui.flow === 3) { const no = C.num(i.targetPrice) === null || C.num(i.buyPrice) === null; return b('flow-next', no ? 'Il manque un prix' : 'Continuer', no); }
+    return b('flow-publish', i.ownPhotos ? 'C\'est publié' : 'Coche la case du dessus', !i.ownPhotos);
+  }
+  // Un brouillon ouvert puis quitté sans rien dedans ne doit pas rester dans la liste.
+  function dropEmpty() { const i = ui.tab === 'vendre' && cur(); if (i && !i.deleted && i.status === 'brouillon' && !realPhotos(i) && !(i.title || '').trim() && !(i.sales || []).length) save('items', { ...i, deleted: true }); }
+  async function readClipboard(title, help) {
+    try { const t = await navigator.clipboard.readText(); if (t && t.trim()) return t; } catch (e) { /* refusé : on ouvre la zone de texte */ }
+    let v = null; await dialog(`<h2>${title}</h2><p class="muted">${help}</p><label class="f"><span>Texte copié</span><textarea name="t" rows="8" required></textarea></label><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Remplir</button></div>`, fd => { v = fd.get('t'); }); return v;
+  }
+  async function photoFiles(i, max) {
+    const order = Object.keys(C.PHOTO_SLOTS), l = live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce' && (!max || !p.ia)).sort((a, b) => !!a.ia - !!b.ia || order.indexOf(a.slot) - order.indexOf(b.slot)).slice(0, max || 99), out = [];
+    for (const [n, p] of l.entries()) { const b = await DB.get('blobs', p.id); if (b) out.push(new File([b.data], `${C.slug(i.title)}-${n + 1}.${b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: b.type })); }
+    return out;
   }
   function installHint() {
     const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -127,7 +193,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
   function viewItems() {
     const n = {}; live(S.items).forEach(i => { n[i.status] = (n[i.status] || 0) + 1; });
-    return `<header class="page row between"><h1>Articles</h1><button class="link" data-act="select">${ui.sel ? 'Annuler' : 'Sélectionner'}</button></header>
+    return `<header class="page row between"><h1>Articles</h1><span class="row"><button class="link" data-act="add">Importer</button><button class="link" data-act="select">${ui.sel ? 'Annuler' : 'Choisir'}</button></span></header>
       <div class="filters"><input type="search" id="q" placeholder="Chercher" aria-label="Chercher un article" value="${esc(ui.q)}">
       <select data-filter="account" aria-label="Boutique">${accOpts(ui.account, 'Toutes les boutiques')}</select></div>
       <div class="tabs" role="group" aria-label="Statut">${[['actifs', 'En cours'], ...Object.entries(C.STATUSES).filter(([k]) => n[k]), ['tous', 'Tous']].map(([k, v]) => `<button data-act="status" data-v="${k}" aria-pressed="${ui.status === k}">${v}${n[k] ? ` <span class="muted">${n[k]}</span>` : ''}</button>`).join('')}</div>
@@ -137,7 +203,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   /* ---------- Fiche article ---------- */
   const field = (label, name, val, o = {}) => `<label class="f ${o.wide ? 'wide' : ''}"><span>${label}</span>${o.html || (o.area
     ? `<textarea data-k="${name}" rows="${o.area}">${esc(val)}</textarea>`
-    : `<input data-k="${name}" type="${o.type || 'text'}" ${o.num ? 'inputmode="decimal"' : ''} value="${esc(o.num && val != null ? val.toString().replace('.', ',') : val)}" placeholder="${esc(o.ph || '')}">`)}${o.help ? `<small>${o.help}</small>` : ''}</label>`;
+    : `<input data-k="${name}" type="${o.type || 'text'}" ${o.num ? 'inputmode="decimal"' : ''} value="${esc(o.num && val != null ? (/Price$|Fees$/.test(name) && val % 1 ? val.toFixed(2) : val.toString()).replace('.', ',') : val)}" placeholder="${esc(o.ph || '')}">`)}${o.help ? `<small>${o.help}</small>` : ''}</label>`;
   const select = (label, name, html, help) => field(label, name, '', { html: `<select data-k="${name}">${html}</select>`, help });
   const check = (label, name, on) => `<label class="check"><input type="checkbox" data-k="${name}"${on ? ' checked' : ''}><span>${label}</span></label>`;
   function photosBlock(i, kind) {
@@ -225,7 +291,15 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
       <section><div class="row between"><h2>Risque</h2>${chip(k.level, k.level + ' ' + k.score)}</div>${k.why.length ? list(k.why.map(w => `${w.message}, +${w.points}`), '') : '<p class="muted">Aucun signal.</p>'}</section>
       <section class="row wrap">${more}<button class="btn small" data-act="copy-item">Dupliquer</button><button class="btn small" data-act="archive">Archiver</button><button class="btn small danger" data-act="delete">Supprimer</button></section>`;
   }
-  const refreshLive = () => { const l = $('#live'), i = itemOf(ui.itemId); if (l && i && !l.contains(document.activeElement)) l.innerHTML = livePanel(i); const b = $('#bar'); if (b && i) b.innerHTML = bar(i); };
+  const setHead = v => { const h = $('#h-title'); if (h) h.textContent = v || 'Nouvel article'; };
+  // On ne réécrit un bloc que s'il a changé : sinon le bouton est remplacé sous le doigt et l'appui se perd.
+  const put = (e, html) => { if (e && e._html !== html) { e._html = html; const t = document.createElement('template'); t.innerHTML = html; if (t.innerHTML !== e.innerHTML) e.innerHTML = html; } };
+  const refreshLive = () => {
+    const i = cur(); if (!i) return;
+    if (ui.tab === 'vendre') { put($('#bar'), flowBar(i)); put($('#gain'), gainBox(i)); return; }
+    const l = $('#live'); if (l && !l.contains(document.activeElement)) put(l, livePanel(i));
+    put($('#bar'), bar(i));
+  };
 
   /* ---------- Argent ---------- */
   function viewMoney() {
@@ -263,7 +337,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   /* ---------- Colis ---------- */
   function viewParcels() {
     const all = C.shipments(live(S.items), Date.now()), l = all.filter(p => p.state === ui.parcel), n = k => all.filter(p => p.state === k).length;
-    return `${sub2('Colis', 'jour', 'Aujourd\'hui')}
+    return `${sub2('Colis', 'jour', 'l\'accueil')}
       <div class="seg" role="group" aria-label="État des colis">${Object.entries(C.SHIP).map(([k, v]) => `<button data-act="parcel" data-v="${k}" aria-pressed="${ui.parcel === k}">${v}${n(k) ? ` ${n(k)}` : ''}</button>`).join('')}</div>
       ${l.length ? `<ul class="parcels">${l.map(p => { const i = p.item, s = p.sale, d = `data-id="${i.id}" data-sale="${s.id}"`, proof = live(S.photos).filter(x => x.itemId === i.id && x.kind === 'preuve' && x.saleId === s.id).length;
         return `<li><button class="go" data-act="open" data-id="${i.id}">${pic(i.id, 'mini-pic')}<span>${esc(i.title || 'Sans titre')}<small>${[i.sku, i.location].filter(Boolean).map(esc).join(', ') || 'Emplacement non noté'}</small></span></button>
@@ -369,8 +443,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
 
   /* ---------- Fichiers ---------- */
-  async function deliver(files, title) {
-    try { if (navigator.canShare && navigator.canShare({ files }) && /iPhone|iPad|Android/.test(navigator.userAgent + (navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel' ? 'iPad' : ''))) { await navigator.share({ files, title }); return true; } }
+  async function deliver(files, title, text) {
+    try { if (navigator.canShare && navigator.canShare({ files }) && /iPhone|iPad|Android/.test(navigator.userAgent + (navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel' ? 'iPad' : ''))) { await navigator.share(text ? { files, title, text } : { files, title }); return true; } }
     catch (e) { if (e.name === 'AbortError') return false; }
     for (const f of files) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30e3); await new Promise(r => setTimeout(r, 250)); }
     return true;
@@ -428,7 +502,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const cur = () => itemOf(ui.itemId);
   const step = (status, msg, patch) => change(cur(), { status, ...patch }, 'statut', '', msg);
   const A = {
-    tab(b) { swap(() => { ui.tab = b.dataset.v; ui.itemId = null; ui.sel = null; }); },
+    tab(b) { dropEmpty(); swap(() => { ui.tab = b.dataset.v; ui.itemId = null; ui.sel = null; }); },
     sec(b) { ui.sec = b.dataset.v; render(); scrollTo(0, 0); },
     see() { ui.sec = 'controle'; render(); scrollTo(0, 0); $('#live .notes') && $('#live .notes').scrollIntoView({ block: 'nearest' }); },
     async theme(b) { S.settings.theme = b.dataset.v; applyTheme(); await saveSettings(); keepScroll(render); },
@@ -436,10 +510,44 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     'ia-face': () => iaPrompt('face'), 'ia-tq': () => iaPrompt('trois_quarts'),
     async decor() { const i = cur(); i.decor = C.nextDecor(i, S.items); i.decorAt = Date.now(); await save('items', i); keepScroll(render); },
     status(b) { ui.status = b.dataset.v; render(); }, period(b) { ui.period = b.dataset.v; render(); },
-    open(b) { ui.back = scrollY; const i = itemOf(b.dataset.id); swap(() => { ui.tab = 'articles'; ui.itemId = b.dataset.id; ui.sec = i && ['publie', 'pret', 'litige', 'vendu'].includes(i.status) ? 'controle' : 'fiche'; }); },
+    open(b) { const i = itemOf(b.dataset.id); if (i && !b.dataset.full && ['brouillon', 'controle', 'pret'].includes(i.status)) return A.resume(b); ui.back = scrollY; swap(() => { ui.tab = 'articles'; ui.itemId = b.dataset.id; ui.sec = i && ['publie', 'pret', 'litige', 'vendu'].includes(i.status) ? 'controle' : 'fiche'; }); },
     back() { ui.itemId = null; render(); scrollTo(0, ui.back || 0); ui.back = 0; },
+    async start() { dropEmpty(); const i = blank(); await save('items', i); await log('cree', i); swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = 1; ui.manual = false; ui.check = []; ui.ticks = new Set(); ui.sel = null; }); },
+    resume(b) { const i = itemOf(b.dataset.id); swap(() => { ui.tab = 'vendre'; ui.itemId = i.id; ui.flow = i.status === 'pret' ? 4 : flowStep(i); ui.manual = false; ui.check = []; ui.ticks = new Set(); }); },
+    'flow-next'() { const i = cur(); swap(() => { ui.flow = Math.min(4, ui.flow + 1); if (ui.flow === 2 && written(i)) ui.manual = false; }); },
+    'flow-back'() { if (ui.flow === 1) return A.tab({ dataset: { v: 'jour' } }); swap(() => { ui.flow--; }); },
+    manual() { ui.manual = true; render(); $('[data-k=title]').focus(); },
+    'all-acts'() { ui.allActs = !ui.allActs; keepScroll(render); },
+    async cond(b) { const i = cur(); i.condition = b.dataset.v; await save('items', i); keepScroll(render); },
+    async 'ai-send'() {
+      const i = cur(), files = await photoFiles(i, 4); copy(C.listingPrompt(i), 'Demande');
+      if (await deliver(files, 'Photos', C.listingPrompt(i))) toast('Demande copiée : colle-la avec les photos si elle n\'apparaît pas.');
+    },
+    async 'ai-paste'() {
+      const i = cur(), t = await readClipboard('Réponse de l\'IA', 'Colle ici toute la réponse.'); if (t === null) return;
+      const r = C.parseListing(t); if (!r) return toast('Je ne trouve ni titre ni description. Copie toute la réponse de l\'IA.', null, true);
+      const old = structuredClone(i); await save('items', { ...i, ...r.fields }); ui.check = r.check; keepScroll(render);
+      toast('Annonce remplie, relis-la', async () => { await save('items', old); ui.check = []; keepScroll(render); });
+    },
+    async 'price-paste'() {
+      const i = cur(), t = await readClipboard('Prix sur Vinted', 'Colle ici la page de recherche copiée.'); if (t === null) return;
+      const r = C.parsePaste(t); if (!r.length) return toast('Aucun prix dans ce texte. Copie toute la page de recherche.', null, true);
+      i.marketPrice = C.median(r.map(x => x.price)); await save('items', i); keepScroll(render); toast(`${r.length} prix lus, demandés par les vendeurs`);
+    },
+    async give(b) {
+      const i = cur(), k = b.dataset.v;
+      if (k === 'photos') { if (!await deliver(await photoFiles(i), i.title)) return; }
+      else await copy(k === 'titre' ? i.title : k === 'texte' ? C.listingText(i, S.photos) : C.num(i.targetPrice).toString().replace('.', ','), { titre: 'Titre', texte: 'Texte', prix: 'Prix' }[k]);
+      ui.ticks.add(k); keepScroll(render);
+    },
+    async 'flow-publish'() {
+      const i = cur(), x = ctx(), r = C.readiness(i, x), a = accOf(i.accountId), t = a ? C.timing(a, x.events, x.now) : { blocks: [], warnings: [] };
+      if (r.blocks.length) return ask('Il manque quelque chose', list(r.blocks, 'rouge'), 'Compris');
+      if (t.blocks.length && !await ask('Tu publies vite', `${list(t.blocks, 'orange')}<p class="muted">C'est ton propre rythme, tu peux passer outre.</p>`, 'Publier quand même')) return;
+      await change(i, { status: 'publie', publishedAt: Date.now(), views: null, favs: null, statsAt: null, relist: false }, 'publie', eur(C.num(i.targetPrice)), 'Annonce suivie'); ui.flow = 5; render(); scrollTo(0, 0);
+    },
     async add() {
-      const p = dialog('<h2>Ajouter</h2><div class="stack"><button value="one" class="btn primary">Un article</button><button value="many" class="btn">Plusieurs, depuis mes photos</button><button value="paste" class="btn">Coller depuis Vinted</button><button value="cancel" class="btn quiet">Retour</button></div>');
+      const p = dialog('<h2>Ajouter autrement</h2><div class="stack"><button value="many" class="btn primary">Plusieurs, depuis mes photos</button><button value="paste" class="btn">Coller mon dressing Vinted</button><button value="one" class="btn">Une fiche vide</button><button value="cancel" class="btn quiet">Retour</button></div>');
       await p; const v = $('#dialog').returnValue;
       if (v === 'one') A.new(); else if (v === 'many') addMany(); else if (v === 'paste') pasteStats();
     },
@@ -450,7 +558,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     received: () => step('brouillon', 'Reçu, passé en brouillon', { receivedAt: Date.now() }),
     'to-ready'() { if (!C.readiness(cur(), ctx()).blocks.length) step('pret', 'Prêt à publier'); },
     async publish() {
-      const i = cur(), x = ctx(), r = C.readiness(i, x), a = accOf(i.accountId), t = a ? C.timing(a, x.events, x.now) : { blocks: [], warnings: [] }, b = [...r.blocks, ...t.blocks], w = [...r.warnings, ...t.warnings];
+      const i = cur(), x = ctx(), r = C.readiness(i, x), a = accOf(i.accountId), t = a ? C.timing(a, x.events, x.now) : { blocks: [], warnings: [] }, b = r.blocks, w = [...t.blocks, ...r.warnings, ...t.warnings];
       if (b.length) return ask('Pas encore', list(b, 'rouge'), 'Compris');
       if (!await ask('Annonce mise en ligne ?', `<p>Confirme seulement si elle est déjà publiée sur ${esc(a.name)}.</p>${list(w, 'orange')}`, 'Oui, publiée')) return;
       change(i, { status: 'publie', publishedAt: Date.now(), views: null, favs: null, statsAt: null, relist: false }, 'publie', eur(C.num(i.targetPrice)), 'Publié, le minuteur démarre');
@@ -486,12 +594,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     async describe() { const i = cur(); if ((i.description || '').trim() && !await ask('Remplacer la description ?', '<p>Le texte actuel sera remplacé.</p>', 'Remplacer')) return; i.description = C.buildDescription(i, S.photos); await save('items', i); keepScroll(render); },
     prompt: () => copy(claudePrompt(cur()), 'Texte pour Claude'),
     'copy-title': () => copy(cur().title || '', 'Titre'), 'copy-desc': () => copy([cur().description, cur().hashtags].filter(Boolean).join('\n\n'), 'Description'),
-    async 'share-photos'() {
-      const i = cur(), order = Object.keys(C.PHOTO_SLOTS), l = live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce').sort((a, b) => !!a.ia - !!b.ia || order.indexOf(a.slot) - order.indexOf(b.slot));
-      if (!l.length) return toast('Aucune photo sur cette fiche.', null, true);
-      const files = []; for (const [n, p] of l.entries()) { const b = await DB.get('blobs', p.id); if (b) files.push(new File([b.data], `${C.slug(i.title)}-${n + 1}.${b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: b.type })); }
-      deliver(files, i.title);
-    },
+    async 'share-photos'() { const f = await photoFiles(cur()); if (!f.length) return toast('Aucune photo sur cette fiche.', null, true); deliver(f, cur().title); },
     async 'photo-del'(b) { const p = S.photos.find(x => x.id === b.dataset.id); p.deleted = true; await save('photos', p); keepScroll(render); toast('Photo retirée', async () => { p.deleted = false; await save('photos', p); keepScroll(render); }); },
     shop: b => shopDialog(b.dataset.id), 'shop-new': () => shopDialog(), backup,
     'csv-log': () => csv('journal.csv', [['Date', 'Boutique', 'Action', 'Article', 'Motif', 'Avant', 'Après'], ...journal().map(e => [new Date(e.at).toLocaleString('fr-FR'), (accOf(e.accountId) || {}).name, EVENTS[e.type] || e.type, e.title, e.reason, e.before, e.after])]),
@@ -615,12 +718,12 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
   function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
   const wide = matchMedia('(min-width:960px)');
-  const VIEWS = { jour: viewDay, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog };
-  const PARENT = { colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus' };
+  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog };
+  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus' };
   function render() {
     view().innerHTML = VIEWS[ui.tab](); hydrate(view()); view().className = PARENT[ui.tab] && ui.tab !== 'boutiques' ? 'narrow' : '';
     document.body.classList.toggle('in-item', !!$('#bar'));
-    document.querySelectorAll('nav [data-act=tab]').forEach(b => b.setAttribute('aria-current', b.dataset.v === ui.tab || (b.dataset.v === PARENT[ui.tab] && !wide.matches) ? 'page' : 'false'));
+    document.querySelectorAll('nav [data-act=tab]').forEach(b => b.setAttribute('aria-current', b.dataset.v === ui.tab || (b.dataset.v === PARENT[ui.tab] && (!wide.matches || ui.tab === 'vendre')) ? 'page' : 'false'));
   }
   const NUMERIC = new Set(['qty', 'minPrice', 'buyPrice', 'buyFees', 'targetPrice', 'marketPrice', 'supplierDays', 'safetyDays', 'views', 'favs']);
   const timers = new Map();
@@ -635,11 +738,11 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     if (k === 'views' || k === 'favs') i.statsAt = Date.now();
     // Un modèle laisse {taille} ou {couleur} : dès que la valeur est saisie, le titre et le texte se complètent.
     if (done && k !== 'title' && Object.values(C.VARS).includes(k) && v) for (const f of ['title', 'description']) if ((i[f] || '').includes('{')) {
-      i[f] = C.fillText(i[f], { ...i, title: '' }).text; const e = $(`[data-k=${f}]`); if (e && e !== el) e.value = i[f]; if (f === 'title') $('#h-title').textContent = i.title;
+      i[f] = C.fillText(i[f], { ...i, title: '' }).text; const e = $(`[data-k=${f}]`); if (e && e !== el) e.value = i[f]; if (f === 'title') setHead(i.title);
     }
-    if (k === 'title') $('#h-title').textContent = v || 'Nouvel article';
+    if (k === 'title') setHead(v);
     clearTimeout(timers.get(i.id)); timers.set(i.id, setTimeout(() => save('items', i), done ? 0 : 400));
-    if (done && ['origin', 'halal'].includes(k)) keepScroll(render); else refreshLive();
+    if (done && (['origin', 'halal'].includes(k) || (ui.tab === 'vendre' && k === 'accountId'))) keepScroll(render); else refreshLive();
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (ui.ready && b && !b.disabled && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b); } });
   document.addEventListener('input', e => {
