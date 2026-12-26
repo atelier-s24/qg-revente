@@ -12,7 +12,7 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '5.1';
+  const VERSION = '5.2';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
   const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false, busy: '', batch: null, buyer: '', reply: '', sort: 'recent', table: false };
   const urls = new Map();
@@ -86,7 +86,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     lot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h11.500V16H8zM4.500 8v11.500H16M11 13l2.500-3 2 2 1.500-1.500"/></svg>',
     scan: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 8.500v-4h4M15.500 4.500h4v4M19.500 15.500v4h-4M8.500 19.500h-4v-4M8 12h8"/></svg>',
     msg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 5.500h15v10H11l-4 3.500v-3.500H4.500z"/></svg>',
-    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5l5-5 3.500 3.500 6.500-7M14.500 8h5v5"/></svg>', spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800zM18.500 16v4M16.500 18h4"/></svg>'
+    tag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.500h7l8 8-7 7-8-8zM8.500 8.500h.01"/></svg>', up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5l5-5 3.500 3.500 6.500-7M14.500 8h5v5"/></svg>', spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800zM18.500 16v4M16.500 18h4"/></svg>'
   };
   const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
   const shotsInput = (kind, multiple) => `<input type="file" accept="image/*" ${multiple === false ? '' : 'multiple '}data-shot="${kind}">`;
@@ -95,7 +95,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const lastMonths = (all, n) => { const d = new Date(); return Array.from({ length: n }, (_, k) => new Date(d.getFullYear(), d.getMonth() - n + 1 + k, 1)).map(m => ({ label: MONTHS[m.getMonth()], ...(all.byMonth[m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0')] || { revenue: 0, net: 0 }) })); };
   function viewDay() {
     const x = ctx(), now = x.now, hint = installHint();
-    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce s'écrit.</h1></header><button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>${aiCard()}
+    if (!x.items.length) return `${hint}<header class="page first"><h1>Tu prends la photo, l'annonce s'écrit.</h1></header><div class="heroes"><button class="hero-btn" data-act="start">${CAM}<span>Vendre</span></button><button class="hero-btn alt" data-act="tab" data-v="achat">${I.tag}<span>Acheter ?</span></button></div>${aiCard()}
       <ul class="quick two-up"><li><button data-act="many"><span class="ico">${I.lot}</span><strong>Préparer un lot</strong><small>20 photos, 5 annonces</small></button></li><li><label><span class="ico">${I.scan}</span><strong>Lire mon Vinted</strong><small>Depuis tes captures d'écran</small>${shotsInput('shop')}</label></li></ul>
       <p class="center"><button class="link" data-act="demo">Voir avec un exemple</button></p>`;
     const a = C.audit(x), f = C.finance(x.items, x.accounts, S.settings, { from: C.startOfMonth(now) }), all = C.finance(x.items, x.accounts, S.settings, {});
@@ -113,7 +113,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     return `${hint}${batchBox()}<div class="dash"><div class="main-col">
       <section class="money"><div><p>Gagné ce mois-ci</p><h1>${eur(f.net)}</h1><p>${f.sold ? `${plural(f.sold, 'vente')}, ${eur(f.revenue)} encaissés` : 'Pas encore de vente ce mois-ci'}</p>${f.unknown ? `<p>${plural(f.unknown, 'vente')} sans prix d'achat, pas comptée${f.unknown > 1 ? 's' : ''}</p>` : ''}</div><div class="spark" role="img" aria-label="Bénéfice des 6 derniers mois : ${ms.map(m => `${m.label} ${eur(m.net, 0)}`).join(', ')}">${ms.map((m, k) => `<div${k === 5 ? ' class="now"' : ''}><i style="height:${Math.max(4, Math.round(Math.max(0, m.net) / max * 100))}%"></i><span>${m.label}</span></div>`).join('')}</div></section>
       <ul class="stats">${stat(pub.length, `en ligne, ${eur(value, 0)}`, 'data-act="to-status" data-v="publie"')}${stat(ship, 'colis à envoyer', 'data-act="tab" data-v="colis"')}${stat(views.toLocaleString('fr-FR'), 'vues', 'data-act="rank" data-v="views"')}${stat(favs.toLocaleString('fr-FR'), views ? `favoris, ${(favs / views * 100).toFixed(1).replace('.', ',')} % des vues` : 'favoris', 'data-act="rank" data-v="favs"')}</ul>
-      <button class="hero-btn" data-act="start">${CAM}<span>Vendre un article</span></button>${wait.length ? `<p class="muted center">${wait.join('<br>')}</p>` : ''}
+      <div class="heroes"><button class="hero-btn" data-act="start">${CAM}<span>Vendre</span></button><button class="hero-btn alt" data-act="tab" data-v="achat">${I.tag}<span>Acheter ?</span></button></div>${wait.length ? `<p class="muted center">${wait.join('<br>')}</p>` : ''}
       <ul class="quick"><li><button data-act="many"><span class="ico">${I.lot}</span><strong>Lot</strong></button></li><li><label><span class="ico">${I.scan}</span><strong>Lire Vinted</strong>${shotsInput('shop')}</label></li><li><button data-act="tab" data-v="messages"><span class="ico">${I.msg}</span><strong>Répondre</strong></button></li><li><button data-act="tab" data-v="relance"><span class="ico">${I.up}</span><strong>Relancer</strong></button></li></ul>${aiCard()}
       ${top.length ? `<section class="card"><div class="row between"><h2>Ce qui plaît le plus</h2><button class="link" data-act="rank" data-v="favs">Tout voir</button></div>${table(top, true)}</section>` : ''}</div>
       <div class="side-col">${acts.length ? `<section class="card"><div class="row between"><h2>À faire</h2>${acts.length > 4 ? `<button class="link" data-act="all-acts">${ui.allActs ? 'Réduire' : `Tout voir, ${acts.length}`}</button>` : ''}</div><ul class="todo">${shown.map(row).join('')}</ul></section>` : ''}
@@ -123,6 +123,32 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   function table(l, short) {
     const cell = v => v === null ? '<span class="muted">?</span>' : v.toLocaleString('fr-FR');
     return `<div class="tablebox"><table class="${short ? 'short' : ''}"><thead><tr><th>Article</th><th>Prix</th><th>Net</th><th>Vues</th><th>Favoris</th><th class="more">En ligne depuis</th></tr></thead><tbody>${l.map(i => { const m = C.margin(i, i.targetPrice, accOf(i.accountId), S.settings), p = C.num(i.targetPrice), on = ui.sel && ui.sel.has(i.id); return `<tr data-act="${ui.sel && !short ? 'pick' : 'open'}" data-id="${i.id}"${on ? ' class="on"' : ''}><td><button data-act="${ui.sel && !short ? 'pick' : 'open'}" data-id="${i.id}"${ui.sel && !short ? ` aria-pressed="${on}"` : ''}>${pic(i.id, 'mini-pic')}<span><strong>${esc(i.title || 'Sans titre')}</strong><small>${C.STATUSES[i.status]}</small></span></button></td><td>${p === null ? '?' : price(p)}</td><td class="${m ? (m.net < 0 ? 'neg' : 'pos') : 'muted'}">${m ? eur(m.net) : '?'}</td><td>${cell(C.num(i.views))}</td><td>${cell(C.num(i.favs))}</td><td class="more">${i.publishedAt ? plural(Math.max(0, Math.floor((Date.now() - i.publishedAt) / C.DAY)), 'jour') : '?'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+
+  /* ---------- Acheter ? Une photo sur place, le prix maximum à payer ---------- */
+  function scoutBox() {
+    const x = ui.scout, r = x && x.r; if (!r) return '';
+    const real = x.real, target = real || r.low, v = C.buyAdvice(target, x.asked, !!real, live(S.accounts).find(a => a.platform === 'vinted' && a.status === 'actif'), S.settings);
+    if (!v) return '<p class="alert">Pas de prix trouvé. Lis une capture de la recherche Vinted en dessous.</p>';
+    return `<div class="verdict ${v.level}"><b>${esc(v.title)}</b><p>${esc(v.why)}</p>${v.net !== null ? `<p class="big">${eur(v.net)}</p><small>de gain s'il part à ${price(v.price)}, Urssaf déduite</small>` : ''}</div>`;
+  }
+  function viewScout() {
+    const x = ui.scout || {}, r = x.r, head = sub2('Acheter ?', 'jour', 'l\'accueil');
+    if (!AI.on()) return `${head}<p>Prends l'objet en photo sur place : l'appli te dit jusqu'à combien le payer.</p>${aiCard()}`;
+    if (x.busy) return `${head}<div class="shotrow">${x.urls.map(u => `<img src="${u}" alt="">`).join('')}</div><div class="writing" role="status"><p>L'IA reconnaît l'objet.</p><i></i><i></i><i></i></div>`;
+    if (!r) return `${head}<p>En brocante ou en friperie, prends l'objet et son étiquette. L'appli te dit jusqu'à combien le payer pour gagner de l'argent.</p><label class="btn primary block file big-btn">Prendre l'objet en photo${shotsInput('scout')}</label>`;
+    const halal = C.findHalal({ title: r.title });
+    return `${head}<div class="shotrow">${x.urls.map(u => `<img src="${u}" alt="">`).join('')}</div><h2>${esc(r.title)}</h2><p class="muted">${x.real ? `Prix du milieu sur Vinted : ${price(x.real)}` : r.low ? `L'IA estime de ${price(r.low)} à ${price(r.high || r.low)}, confiance ${r.trust}` : 'Prix inconnu'}</p>
+      <label class="f"><span>Prix demandé, en €</span><input id="asked" inputmode="decimal" value="${esc((x.asked ?? '').toString().replace('.', ','))}" placeholder="4"></label><div id="verdict">${scoutBox()}</div>
+      ${r.alerts.length ? list(r.alerts, 'orange') : ''}${r.brand ? `<p class="alert">Marque lue : ${esc(r.brand)}. Vérifie qu'elle est authentique avant de payer.</p>` : ''}${halal.length ? `<p class="alert">À vérifier pour le halal : ${esc(halal.join(', '))}.</p>` : ''}
+      <section class="card"><h2>${x.real ? 'Prix vérifié' : 'Vérifie le vrai prix'}</h2><p class="muted">Ouvre la recherche, fais une capture, donne-la ici.</p><div class="two"><a class="btn" href="${esc(C.searchLink({ title: r.search }))}" target="_blank" rel="noopener noreferrer">Voir sur Vinted</a><label class="btn file">Lire ma capture${shotsInput('scoutprice')}</label></div><a class="btn block" href="${esc(C.soldLink(r.search))}" target="_blank" rel="noopener noreferrer">Ventes terminées sur eBay</a></section>
+      <button class="btn primary block" data-act="scout-buy">Je l'ai acheté</button><button class="btn block gap" data-act="scout-new">Autre objet</button>`;
+  }
+  async function scout(files) {
+    if (!files.length) return; files = files.slice(0, 4); const x = ui.scout = { files, urls: files.map(f => URL.createObjectURL(f)), busy: true, asked: null, real: null }; render(); scrollTo(0, 0);
+    try { const imgs = []; for (const f of files) imgs.push(await Photo.small(f, 1024)); x.r = C.parseScout(await AI.ask(C.SCOUT_PROMPT, imgs, { json: true, temperature: 0.2 })); if (!x.r) throw new Error('Objet non reconnu. Reprends une photo plus nette.'); }
+    catch (e) { if (ui.scout === x) ui.scout = null; aiError(e); }
+    x.busy = false; if (ui.tab === 'achat') { render(); scrollTo(0, 0); }
   }
 
   /* ---------- Relancer : réveiller les annonces sans jamais les supprimer ni utiliser de robot ---------- */
@@ -146,7 +172,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const i = cur(); if (!i || i.deleted) { ui.tab = 'jour'; return viewDay(); }
     const n = ui.flow, a = accOf(i.accountId), q = (t, s) => `<div class="askrow">${n > 1 ? pic(i.id, 'ask-pic') : ''}<h1 class="ask">${t}</h1></div>${s ? `<p class="muted">${s}</p>` : ''}`;
     let body;
-    if (n === 1) body = `${q('Prends ton article en photo', 'De face, puis un peu de côté. Ajoute l\'étiquette et les défauts si tu peux.')}${photosBlock(i, 'reelle')}`;
+    if (n === 1) body = `${q('Prends ton article en photo', 'De face, puis un peu de côté. Ajoute l\'étiquette et les défauts si tu peux.')}${photosBlock(i, 'reelle')}${realPhotos(i) ? tipsBox(i) : ''}`;
     if (n === 2) {
       const h = C.findHalal(i), b = C.findBrands(i), open = written(i) || ui.manual, on = AI.on(), busy = ui.busy === i.id;
       if (busy) body = `${q('L\'IA regarde tes photos')}<div class="writing" role="status"><p>Elle écrit le titre, la description et estime le prix. Quelques secondes.</p><i></i><i></i><i></i><i></i></div>`;
@@ -177,6 +203,10 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     }
     return `<header class="flow"><button class="round" data-act="flow-back" aria-label="${n === 1 ? 'Fermer' : 'Étape précédente'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n === 1 ? 'M6 6l12 12M18 6L6 18' : 'M14.5 5.5L8 12l6.5 6.5'}"/></svg></button><div class="steps" role="img" aria-label="Étape ${n} sur 4">${[1, 2, 3, 4].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</div><button class="link" data-act="open" data-id="${i.id}" data-full="1">Fiche</button></header>
       <div class="flow-body">${body}</div><div id="bar" class="flowbar">${flowBar(i)}</div>`;
+  }
+  function tipsBox(i) {
+    const t = ui.tips && ui.tips.id === i.id ? ui.tips : null;
+    return `${t ? `<div class="reply gap"><p><b>Tes photos : ${t.note} sur 10</b></p>${t.good ? `<p>${esc(t.good)}</p>` : ''}${list(t.fix, 'orange')}${t.miss.length ? `<p><b>À ajouter</b></p>${list(t.miss, '')}` : ''}</div>` : ''}<button class="btn block gap" data-act="photo-tips"${ui.busy ? ' disabled' : ''}>${ui.busy === 'tips' ? 'L\'IA regarde' : t ? 'Redemander un avis' : 'Mes photos sont bonnes ?'}</button>`;
   }
   function gainBox(i) {
     const m = C.margin(i, i.targetPrice, accOf(i.accountId), S.settings);
@@ -282,7 +312,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
         ${field('Délai annoncé, jours', 'supplierDays', i.supplierDays, { num: 1 })}${field('Marge de sécurité, jours', 'safetyDays', i.safetyDays, { num: 1 })}
       </div>${neuf ? check('Stock réel vérifié', 'checks.stock', ck.stock) + check('Avis récents lus', 'checks.reviews', ck.reviews) + check('Qualité vérifiée', 'checks.quality', ck.quality) : ''}</section>`,
       photos: `<section><h2>Photos réelles</h2><p class="muted">Deux au minimum. Vise quatre. Recadrées en 3:4, position GPS effacée. Garde les originaux dans ton iPhone.</p>${photosBlock(i, 'reelle')}</section>
-      <section><h2>Photos IA</h2><p class="muted">En complément, jamais en première photo : l'appli envoie toujours une vraie photo d'abord. L'IA change seulement le décor.</p>
+      <section><h2>Photos IA</h2><p class="muted">En complément, jamais en première photo : l'appli envoie toujours une vraie photo d'abord. L'IA change seulement le décor. Vinted demande des photos prises par toi et sans retouche : garde celles-ci pour tes autres sites.</p>
         <div class="decor">${d ? `<p>${esc(d.mur.replace(/^./, c => c.toUpperCase()))}, ${esc(d.support)}, ${esc(d.lumiere)}.</p>` : '<p class="muted">Le décor change tout seul d\'une annonce à l\'autre.</p>'}
         <div class="row wrap"><button class="btn small" data-act="ia-face"${hasReal ? '' : ' disabled'}>Demander la face</button><button class="btn small" data-act="ia-tq"${hasReal ? '' : ' disabled'}>Demander le trois quarts</button>${d ? '<button class="btn small" data-act="decor">Autre décor</button>' : ''}</div>
         <small class="muted">${hasReal ? 'La demande est copiée. Choisis Gemini, colle-la avec tes photos, puis ajoute le résultat ici.' : 'Ajoute d\'abord une photo réelle.'}</small></div>${photosBlock(i, 'ia')}
@@ -466,7 +496,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const s = S.settings, n = C.shipments(live(S.items), Date.now()).filter(p => p.state === 'a_envoyer').length;
     const row = (v, label, sub) => `<li><button data-act="tab" data-v="${v}"><span><strong>${label}</strong><small>${sub}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button></li>`;
     return `<header class="page"><h1>Plus</h1></header>
-      <ul class="menu">${row('relance', 'Relancer', 'Réveiller les annonces sans les supprimer')}${row('ia', 'IA', AI.on() ? 'Branchée' : 'À brancher, gratuit')}${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
+      <ul class="menu">${row('achat', 'Acheter ?', 'Jusqu\'à combien payer un objet')}${row('relance', 'Relancer', 'Réveiller les annonces sans les supprimer')}${row('ia', 'IA', AI.on() ? 'Branchée' : 'À brancher, gratuit')}${row('colis', 'Colis', n ? `${n} à envoyer` : 'Rien à envoyer')}${row('messages', 'Messages', 'Offres, lots, réponses rapides')}${row('modeles', 'Modèles', 'Annonces à réutiliser')}${row('compta', 'Compta', 'Par mois et par trimestre')}${row('boutiques', 'Boutiques', 'Rythme et planning')}${row('journal', 'Journal', 'Tout ce que tu as fait')}${row('reglages', 'Réglages', 'Taux, délais, apparence')}</ul>
       <section><h2>Sauvegarde et iPhone</h2><p>Chaque appareil garde ses propres données. Pour passer du PC à l'iPhone, enregistre le fichier ici puis ouvre-le là-bas. La version la plus récente de chaque fiche gagne.</p>
         <p class="muted">${s.lastBackupAt ? `Dernière sauvegarde le ${day(s.lastBackupAt)} à ${hour(s.lastBackupAt)}.` : 'Aucune sauvegarde pour l\'instant.'}</p>
         <div class="row wrap"><button class="btn primary" data-act="backup">Sauvegarder</button><label class="btn file">Ouvrir une sauvegarde<input type="file" accept=".json,application/json" data-import></label></div></section>
@@ -591,6 +621,17 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     'copy-reply': () => copy(ui.reply, 'Message'),
     async 'ai-lot'() { const l = [...ui.sel].map(itemOf).filter(i => i && realPhotos(i) && !written(i)); if (!l.length) return ask('Rien à écrire', '<p>Choisis des brouillons avec photos et sans texte.</p>', 'Compris'); if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); ui.sel = null; writeBatch(l); },
     many: addMany,
+    'scout-new'() { ui.scout = null; render(); scrollTo(0, 0); },
+    async 'scout-buy'() {
+      const x = ui.scout, r = x.r, a = C.num(x.asked); if (a === null) { $('#asked').focus(); return toast('Écris le prix que tu as payé.', null, true); }
+      const i = { ...blank(), title: '', brand: r.brand, category: r.category, buyPrice: a, aiPrice: r.low, targetPrice: x.real || r.low, marketPrice: x.real || null, receivedAt: Date.now() };
+      await save('items', i); await log('cree', i, `Acheté ${eur(a)}`); await addPhotos(i, x.files, 'reelle'); ui.scout = null; A.resume({ dataset: { id: i.id } }); toast('Noté, avec tes photos');
+    },
+    async 'photo-tips'() {
+      const i = cur(); if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); if (ui.busy) return; ui.busy = 'tips'; keepScroll(render);
+      try { const imgs = []; for (const f of await photoFiles(i, 8)) imgs.push(await Photo.small(f, 800)); const t = C.parsePhotoTips(await AI.ask(C.PHOTO_PROMPT, imgs, { json: true, temperature: 0.2 })); if (!t) throw new Error('L\'IA n\'a pas pu juger ces photos.'); ui.tips = { id: i.id, ...t }; ui.busy = ''; keepScroll(render); }
+      catch (e) { ui.busy = ''; keepScroll(render); aiError(e); }
+    },
     async 'boost-cut'(b) { const i = itemOf(b.dataset.id), v = +b.dataset.v, old = structuredClone(i), n = { ...i, targetPrice: v, boostedAt: Date.now() }; copy(v.toString().replace('.', ','), 'Prix'); await save('items', n); const e = await log('prix', n, 'Relance', eur(C.num(old.targetPrice)), eur(v)); keepScroll(render); toast(`${price(v)} copié : change le prix sur Vinted`, async () => { await save('items', old); e.deleted = true; await save('events', e); keepScroll(render); }); },
     async 'boost-text'(b) {
       const i = itemOf(b.dataset.id); if (!AI.on()) return A.tab({ dataset: { v: 'ia' } }); if (ui.busy) return; ui.busy = i.id; keepScroll(render);
@@ -787,11 +828,13 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   async function readShots(files, kind) {
     if ($('#dialog').open) $('#dialog').close('cancel');
     if (!files.length) return; if (!AI.on()) { toast('Branche d\'abord l\'IA gratuite'); return A.tab({ dataset: { v: 'ia' } }); }
+    if (kind === 'scout') return scout(files);
     toast(`L'IA lit ${files.length > 1 ? 'tes captures' : 'ta capture'}`); const id = ui.itemId;
     try {
-      let r = []; for (let k = 0; k < files.length; k += 4) { const imgs = []; for (const f of files.slice(k, k + 4)) imgs.push(await Photo.small(f, 1600)); r.push(...C.parseShots(await AI.ask(C.SHOTS_PROMPT, imgs, { json: true, temperature: 0, patience: 1 }))); }
+      const spot = ui.scout; let r = []; for (let k = 0; k < files.length; k += 4) { const imgs = []; for (const f of files.slice(k, k + 4)) imgs.push(await Photo.small(f, 1600)); r.push(...C.parseShots(await AI.ask(C.SHOTS_PROMPT, imgs, { json: true, temperature: 0, patience: 1 }))); }
       if (!r.length) return toast('Aucun prix lisible sur ces captures.', null, true);
       if (kind === 'shop') return matchRows(r);
+      if (kind === 'scoutprice') { if (spot && ui.scout === spot) { spot.real = C.median(r.map(x => x.price)); keepScroll(render); toast(`${r.length} prix lus, demandés par les vendeurs`); } return; }
       const i = itemOf(id), l = r.filter(x => !x.sold); if (!i || !l.length) return; i.marketPrice = C.median(l.map(x => x.price)); await save('items', i); keepScroll(render); toast(`${l.length} prix lus, demandés par les vendeurs`);
     } catch (e) { aiError(e); }
   }
@@ -848,8 +891,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   }
   function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
   const wide = matchMedia('(min-width:960px)');
-  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog, ia: viewAi, relance: viewBoost };
-  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus', ia: 'plus', relance: 'jour' };
+  const VIEWS = { jour: viewDay, vendre: viewFlow, articles: () => ui.itemId ? viewItem() : viewItems(), argent: viewMoney, boutiques: viewShops, plus: viewMore, colis: viewParcels, messages: viewMessages, modeles: viewTemplates, compta: viewBooks, reglages: viewSettings, journal: viewLog, ia: viewAi, relance: viewBoost, achat: viewScout };
+  const PARENT = { vendre: 'jour', colis: 'jour', compta: 'argent', messages: 'plus', modeles: 'plus', boutiques: 'plus', reglages: 'plus', journal: 'plus', ia: 'plus', relance: 'jour', achat: 'jour' };
   function render() {
     view().innerHTML = VIEWS[ui.tab](); hydrate(view()); view().className = PARENT[ui.tab] && ui.tab !== 'boutiques' ? 'narrow' : '';
     document.body.classList.toggle('in-item', !!$('#bar'));
@@ -878,6 +921,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'buyer') ui.buyer = t.value;
+    else if (t.id === 'asked') { ui.scout.asked = C.num(t.value); $('#verdict').innerHTML = scoutBox(); }
     else if (t.id === 'offer') { ui.offer = t.value; $('#offer-box').innerHTML = offerBox(); }
     else if (t.id === 'q') { ui.q = t.value; $('#rows').innerHTML = rows(); hydrate($('#rows')); }
     else if (t.dataset.k && t.tagName !== 'SELECT' && t.type !== 'checkbox') onField(t, false);

@@ -2,6 +2,8 @@
 
 Je prends mon article en photo, l'IA écrit l'annonce, l'appli montre le bénéfice et suit la vente. Marche sur iPhone, iPad et PC.
 
+- Acheter ? : une photo en brocante, le prix maximum à payer pour gagner de l'argent.
+- Avis sur les photos avant de publier.
 - Annonce : titre, description, état et prix estimé écrits à partir des photos.
 - Lot : 20 photos deviennent 5 annonces, écrites à la suite.
 - Lire Vinted : l'IA relève prix, vues, favoris et ventes sur mes captures d'écran. Aucun robot ne visite le site.

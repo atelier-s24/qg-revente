@@ -232,3 +232,14 @@ test('relancer : baisse au-dessus du minimum, repos de 7 jours, message', () => 
   assert.match(C.favMessage(base, 13), /à 13\u00a0?.?€/); assert.match(C.favMessage(base, null), /toujours disponible/);
   assert.match(C.canRemove({ redone: 1, publishedAt: NOW - 30 * C.DAY }, vinted, [], NOW).warnings[0], /interdit/);
 });
+
+test('avant achat : maximum à payer et verdict', () => {
+  const st = { ...S, minMultiple: 3 }, f = (p, a, real = true) => C.buyAdvice(p, a, real, vinted, st);
+  assert.equal(f(18, 4).max, 6); assert.equal(f(18, 4).level, 'vert'); assert.equal(f(18, 4, false).level, 'orange'); assert.equal(f(18, 4).net, 11.77);
+  assert.match(f(18, 8).title, /Négocie à 6/); assert.equal(f(18, 15).title, 'Laisse'); assert.equal(f(3, 1).title, 'Laisse'); assert.match(f(18, null).title, /6/); assert.equal(f(null, 4), null);
+});
+test('avant achat : réponse de l\'IA lue et bornée', () => {
+  const r = C.parseScout('```json\n{"objet":"Veste en jean bleu","marque":"","categorie":"vêtements","recherche":"veste jean","bas":22,"haut":15,"confiance":"Moyenne","alertes":["Bouton manquant",3]}\n```');
+  assert.deepEqual([r.low, r.high, r.trust, r.category, r.alerts], [15, 22, 'moyenne', 'Vêtements', ['Bouton manquant']]);
+  assert.equal(C.parseScout('je ne sais pas'), null); assert.equal(C.parsePhotoTips('{"note":14,"bien":"","corriger":["a"],"manque":null}').note, 10); assert.equal(C.parsePhotoTips('x'), null);
+});
