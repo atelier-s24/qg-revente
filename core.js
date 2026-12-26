@@ -621,6 +621,14 @@ ${message}`;
     for (const i of drafts.filter(i => !ready(i)).slice(0, 5)) add('finir', i);
     return out;
   }
+  // Liste à envoyer à l'entrepôt : quoi sortir, où, pour quand, et quelles photos manquent. Aucun nom d'acheteur.
+  function warehouseList(items, now, hasPhotos) {
+    const where = i => [i.sku, i.title || 'Sans titre', i.location ? `rangé ${i.location}` : ''].filter(Boolean).join(', ');
+    const send = shipments(items, now).filter(p => p.state === 'a_envoyer').map(p => `- ${where(p.item)}. ${p.label}.`);
+    const shoot = items.filter(i => !i.deleted && i.status === 'brouillon' && (i.title || i.sku) && !hasPhotos(i)).slice(0, 30).map(i => `- ${where(i)}`);
+    if (!send.length && !shoot.length) return null;
+    return ['Bonjour, voici la liste du jour.', send.length ? `À envoyer (${send.length}) :\n${send.join('\n')}\nMerci de prendre le colis fermé en photo, étiquette visible.` : '', shoot.length ? `À prendre en photo (${shoot.length}) :\n${shoot.join('\n')}\nPour chacun : face, dos, étiquette, et chaque défaut en gros plan.` : ''].filter(Boolean).join('\n\n');
+  }
   // Rappel quotidien pour le calendrier du téléphone.
   function dailyReminder(hour, minute, url, now) {
     const d = new Date(now), z = n => String(n).padStart(2, '0'), start = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}T${z(hour)}${z(minute)}00`;
@@ -760,5 +768,5 @@ Rendu : photo de téléphone nette et simple. Aucun humain, aucune main, aucun a
 
   return { HOUR, DAY, STATUSES, ORIGINS, PLATFORMS, CATEGORIES, PHOTO_SLOTS, DEFAULT_SETTINGS, num, round2, startOfDay, startOfMonth, quantity, remaining, liveSales,
     unitCost, margin, saleNet, finance, counters, timing, duration, canRemove, categoryRepeat, platformRules, accountsAlert, checkText, findBrands, findHalal,
-    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, boosts, tour, dailyReminder, favMessage, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, tidyText, CONDITIONS, SHOTS_PROMPT, parseShots, PHOTO_PROMPT, parsePhotoTips, buyerPrompt, strayPrice, offerIn, listingPrompt, parseListing, listingText, SELL_LINKS, searchLink, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
+    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, boosts, tour, dailyReminder, warehouseList, favMessage, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, tidyText, CONDITIONS, SHOTS_PROMPT, parseShots, PHOTO_PROMPT, parsePhotoTips, buyerPrompt, strayPrice, offerIn, listingPrompt, parseListing, listingText, SELL_LINKS, searchLink, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
 });

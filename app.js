@@ -12,7 +12,7 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const MONTHS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
-  const VERSION = '5.3';
+  const VERSION = '5.4';
   const S = { items: [], accounts: [], events: [], photos: [], texts: [], settings: { ...C.DEFAULT_SETTINGS } };
   const ui = { tab: 'jour', itemId: null, q: '', status: 'actifs', account: '', period: 'mois', moneyAccount: '', moneyCat: '', moneyOrigin: '', jAccount: '', persistent: true, sec: 'fiche', sel: null, parcel: 'a_envoyer', msgItem: '', offer: '', last: false, lot: [], year: new Date().getFullYear(), step: 'mois', flow: 1, manual: false, ticks: new Set(), allActs: false, busy: '', batch: null, buyer: '', reply: '', sort: 'recent', table: false, skip: new Set(), touring: false };
   const urls = new Map();
@@ -137,8 +137,8 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     const i = t.item, big = (act, label, x) => `<button class="btn primary block big-btn" data-act="${act}" data-id="${i.id}" ${x || ''}>${label}</button>`, side = (act, label, x) => `<button class="btn block" data-act="${act}" data-id="${i.id}" ${x || ''}>${label}</button>`;
     const sale = t.sale ? `data-sale="${t.sale.id}"` : '', open = '<a class="btn block" href="https://www.vinted.fr/" target="_blank" rel="noopener noreferrer">Ouvrir Vinted</a>';
     const body = {
-      colis: () => `<p>${esc(t.label)}${i.location ? `. Rangé : ${esc(i.location)}` : ''}.</p>${big('sent', 'C\'est envoyé', sale)}${side('parcel-msg', 'Copier le message à l\'acheteur', sale)}`,
-      recu: () => `<p>Commandé il y a ${plural(t.days, 'jour')}. Vends-le quand il est chez toi : tu le vérifies et tu le prends en photo.</p>${big('tour-got', 'Oui, je l\'ai')}`,
+      colis: () => `<p>${esc(t.label)}${i.location ? `. Rangé : ${esc(i.location)}` : ''}.</p>${big('sent', 'C\'est envoyé', sale)}${side('warehouse', 'Envoyer la liste à l\'entrepôt')}${side('parcel-msg', 'Copier le message à l\'acheteur', sale)}`,
+      recu: () => `<p>Commandé il y a ${plural(t.days, 'jour')}. Mets-le en vente une fois arrivé en stock, vérifié et pris en photo.</p>${big('tour-got', 'Oui, il est en stock')}`,
       publier: () => `<p>${price(C.num(i.targetPrice))}${(m => m ? `, tu gagnes ${eur(m.net)}` : '')(C.margin(i, i.targetPrice, accOf(i.accountId), S.settings))}. Tout est prêt à copier.</p>${big('resume', 'Publier')}`,
       relance: () => `<p>${esc(t.why)}</p>${t.cut ? `${big('boost-cut', `Baisser à ${price(t.cut)}`, `data-v="${t.cut}"`)}` : ''}${side('boost-msg', 'Copier le message favori', `data-v="${t.cut || ''}"`)}${open}${side('boost-ok', 'C\'est fait')}`,
       finir: () => `<p>${NEXT[flowStep(i)]}.</p>${big('resume', 'Finir cette fiche')}`
@@ -190,7 +190,7 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
         <label class="f"><span>Où ?</span><select data-k="accountId">${accOpts(i.accountId, 'Choisir')}</select></label>
         ${link ? `<a class="btn block gap" href="${link}" target="_blank" rel="noopener noreferrer">Ouvrir ${esc(C.PLATFORMS[a.platform])}</a>` : ''}
         <ul class="give">${t('photos', 'Photos', `${live(S.photos).filter(p => p.itemId === i.id && p.kind === 'annonce').length} photos propres, sans position GPS`)}${t('titre', 'Titre', esc(i.title))}${t('texte', 'Description', esc(C.listingText(i, S.photos).slice(0, 90)) + '…')}${t('prix', 'Prix', price(C.num(i.targetPrice)))}</ul>
-        ${check('J\'ai l\'article chez moi et mes photos le montrent, défauts compris', 'ownPhotos', i.ownPhotos)}`;
+        ${check('L\'article est à moi, en stock, et ces photos le montrent, défauts compris', 'ownPhotos', i.ownPhotos)}`;
     }
     if (n === 5) {
       const m = C.margin(i, i.targetPrice, a, S.settings);
@@ -403,9 +403,10 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
   const sub2 = (title, back, label) => `<header class="item"><button class="round" data-act="tab" data-v="${back}" aria-label="Retour à ${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><div><h1>${title}</h1></div></header>`;
 
   /* ---------- Colis ---------- */
+  const wareText = () => C.warehouseList(live(S.items), Date.now(), i => realPhotos(i) > 0);
   function viewParcels() {
     const all = C.shipments(live(S.items), Date.now()), l = all.filter(p => p.state === ui.parcel), n = k => all.filter(p => p.state === k).length;
-    return `${sub2('Colis', 'jour', 'l\'accueil')}
+    return `${sub2('Colis', 'jour', 'l\'accueil')}${wareText() ? `<button class="plug" data-act="warehouse"><span class="ico">${I.box}</span><span><strong>Envoyer la liste à l'entrepôt</strong><small>Colis à sortir et photos à faire</small></span></button>` : ''}
       <div class="seg" role="group" aria-label="État des colis">${Object.entries(C.SHIP).map(([k, v]) => `<button data-act="parcel" data-v="${k}" aria-pressed="${ui.parcel === k}">${v}${n(k) ? ` ${n(k)}` : ''}</button>`).join('')}</div>
       ${l.length ? `<ul class="parcels">${l.map(p => { const i = p.item, s = p.sale, d = `data-id="${i.id}" data-sale="${s.id}"`, proof = live(S.photos).filter(x => x.itemId === i.id && x.kind === 'preuve' && x.saleId === s.id).length;
         return `<li><button class="go" data-act="open" data-id="${i.id}">${pic(i.id, 'mini-pic')}<span>${esc(i.title || 'Sans titre')}<small>${[i.sku, i.location].filter(Boolean).map(esc).join(', ') || 'Emplacement non noté'}</small></span></button>
@@ -619,6 +620,11 @@ const f = $('form', d), end = v => { if (v === 'ok' && (!f.reportValidity() || (
     'tour-skip'(b) { ui.skip.add(b.dataset.v); render(); scrollTo(0, 0); },
     'tour-write'() { writeBatch(unwritten()); },
     async 'tour-got'(b) { const i = itemOf(b.dataset.id); ui.touring = true; await change(i, { status: 'brouillon', receivedAt: Date.now() }, 'statut', 'Reçu', 'Reçu, passé en brouillon'); A.resume({ dataset: { id: i.id } }); },
+    async warehouse() {
+      const t = wareText(); if (!t) return;
+      if (navigator.share && /iPhone|iPad|Android/.test(navigator.userAgent)) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      copy(t, 'Liste');
+    },
     async reminder() {
       let h = null; await dialog('<h2>Rappel quotidien</h2><label class="f"><span>À quelle heure ?</span><input type="time" name="h" value="18:30" required></label><p class="muted">Un évènement s\'ouvre : ajoute-le à ton calendrier.</p><div class="row end"><button value="cancel" class="btn" formnovalidate>Retour</button><button value="ok" class="btn primary">Créer</button></div>', fd => { h = fd.get('h'); });
       const m = /^(\d{2}):(\d{2})/.exec(h || ''); if (m) deliver([new File([C.dailyReminder(+m[1], +m[2], location.origin + location.pathname, Date.now())], 'ma-tournee.ics', { type: 'text/calendar' })], 'Ma tournée');

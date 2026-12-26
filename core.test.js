@@ -244,3 +244,9 @@ test('tournée : ordre, rythme de publication, passer', () => {
   assert.equal(run(new Set(['colis:s1']))[0], 'recu:c');
   const ics = C.dailyReminder(18, 30, 'https://a.b/', NOW); assert.match(ics, /DTSTART:20261224T183000\r\n/); assert.match(ics, /RRULE:FREQ=DAILY/); assert.match(ics, /DTSTAMP:\d{8}T\d{6}Z/);
 });
+
+test('entrepôt : colis et photos à faire, sans nom d\'acheteur', () => {
+  const items = [{ id: 'a', status: 'vendu', sku: 'P001', title: 'Veste', location: 'B2', sales: [{ id: 's', price: 10, date: NOW, buyer: 'Camille', ship: { state: 'a_envoyer', deadline: NOW } }] }, { id: 'b', status: 'brouillon', sku: 'P002', title: 'Sac', sales: [] }, { id: 'c', status: 'brouillon', sku: 'P003', title: 'Pull', sales: [] }];
+  const l = C.warehouseList(items, NOW, i => i.id === 'c');
+  assert.match(l, /P001, Veste, rangé B2\. À envoyer aujourd'hui/); assert.match(l, /À prendre en photo \(1\) :\n- P002, Sac/); assert.doesNotMatch(l, /Camille|P003/); assert.equal(C.warehouseList([], NOW, () => true), null);
+});

@@ -8,6 +8,7 @@ Je prends mon article en photo, l'IA écrit l'annonce, l'appli montre le bénéf
 - Lot : 20 photos deviennent 5 annonces, écrites à la suite.
 - Lire Vinted : l'IA relève prix, vues, favoris et ventes sur mes captures d'écran. Aucun robot ne visite le site.
 - Réponses aux acheteurs : l'IA écrit, l'appli tient mon prix minimum.
+- Entrepôt : la liste des colis à sortir et des photos à faire, à envoyer en un geste.
 - Relancer : baisse de prix et nouveau texte sur l'annonce existante, jamais de suppression en boucle.
 - Tableau de bord, tri, colis, stock, compta.
 
