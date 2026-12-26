@@ -96,7 +96,7 @@ test('audit : conseils selon les chiffres saisis, jamais sans chiffres', () => {
   const mk = o => good({ status: 'publie', publishedAt: NOW - 20 * C.DAY, statsAt: NOW, ...o });
   const kinds = it => C.audit(ctx({ items: [it], photos: pics('i1'), settings: { ...S, lastBackupAt: NOW } })).actions.map(a => a.kind);
   assert.deepEqual(kinds(mk({ statsAt: null })), ['Chiffres']);
-  assert.deepEqual(kinds(mk({ favs: 0, views: 12 })), ['Retirer et refaire']);
+  assert.deepEqual(kinds(mk({ favs: 0, views: 12 })), ['À relancer']);
   assert.deepEqual(kinds(mk({ favs: 6 })), ['Baisser le prix']);
   assert.deepEqual(kinds(mk({ favs: 6, targetPrice: 5 })), ['Garder le prix']);
   assert.deepEqual(kinds(good({ status: 'commande', orderedAt: NOW - 15 * C.DAY })), ['Retard']);
@@ -222,4 +222,13 @@ test('réponse acheteur : le prix vient des règles, un prix inventé est repér
   assert.equal(C.offerIn('Bonjour vous le faites à 10 € ?'), 10); assert.equal(C.offerIn('dispo en taille 38 ?'), null); assert.equal(C.offerIn('10,50e possible'), 10.5);
   assert.equal(C.strayPrice('Je peux descendre à 13 €.', [13, 10]), undefined); assert.equal(C.strayPrice('Allez, 8 euros et c\'est bon.', [13, 10]), 8);
   assert.match(C.buyerPrompt({ title: 'Veste', targetPrice: 15 }, 'dispo ?', null, null), /Ne propose aucune baisse/);
+});
+
+test('relancer : baisse au-dessus du minimum, repos de 7 jours, message', () => {
+  const base = { id: 'a', status: 'publie', accountId: 'v', buyPrice: 4, targetPrice: 15, minPrice: 12, favs: 6, views: 140, title: 'Veste', origin: 'occasion', publishedAt: NOW - 20 * C.DAY };
+  const run = o => C.boosts({ items: [{ ...base, ...o }], accounts, settings: S, now: NOW })[0];
+  assert.equal(run({}).cut, 13); assert.equal(run({}).due, true); assert.equal(run({ minPrice: 14.5 }).cut, null); assert.equal(run({ buyPrice: null }).cut, null);
+  assert.equal(run({ boostedAt: NOW - 2 * C.DAY }).due, false); assert.equal(run({ boostedAt: NOW - 2 * C.DAY }).rest, 5); assert.equal(run({ favs: 0, publishedAt: NOW - 2 * C.DAY }).due, false);
+  assert.match(C.favMessage(base, 13), /à 13\u00a0?.?€/); assert.match(C.favMessage(base, null), /toujours disponible/);
+  assert.match(C.canRemove({ redone: 1, publishedAt: NOW - 30 * C.DAY }, vinted, [], NOW).warnings[0], /interdit/);
 });

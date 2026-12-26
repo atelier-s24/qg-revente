@@ -128,6 +128,7 @@
     const age = item.publishedAt ? (now - item.publishedAt) / DAY : null;
     if (age !== null && age < 7) blocks.push(`Annonce en ligne depuis ${Math.floor(age)} jours seulement. Attends 7 jours, ou baisse le prix.`);
     else if (age !== null && age < 14) warnings.push('Moins de 14 jours en ligne : une baisse de prix est souvent préférable.');
+    if ((num(item.redone) || 0) >= 1) warnings.unshift('Déjà refaite une fois. Vinted interdit de supprimer et remettre plusieurs fois le même article : utilise plutôt Relancer.');
     const max = num(account.maxDeletesDay) || 2;
     if (c.deletesToday >= max) blocks.push(`Déjà ${c.deletesToday} retraits aujourd'hui, la limite est de ${max}.`);
     return { blocks, warnings };
@@ -557,7 +558,7 @@ ${message}`;
         const age = Math.floor((now - it.publishedAt) / DAY), fav = num(it.favs), views = num(it.views);
         const fresh = it.statsAt && now - it.statsAt < 7 * DAY;
         if (age >= 7 && !fresh) add(5, 'gris', 'Chiffres', name, 'Note les vues et favoris pour obtenir un conseil.', it.id);
-        else if (age >= settings.deadDays && (fav || 0) === 0) add(3, 'orange', 'Retirer et refaire', name, `${age} jours en ligne, ${views || 0} vues, aucun favori. Change les photos, le titre ou le prix.`, it.id);
+        else if (age >= settings.deadDays && (fav || 0) === 0) add(3, 'orange', 'À relancer', name, `${age} jours en ligne, ${views || 0} vues, aucun favori. Change la première photo, le titre ou le prix, sans la supprimer.`, it.id);
         else if (age >= 7 && fav >= 3) {
           const p = num(it.targetPrice), f = floorPrice(it, a, settings), np = p ? Math.floor(p * 0.9) : null;
           if (np && (f === null || np > f)) add(3, 'orange', 'Baisser le prix', name, `${fav} favoris sans vente. Passe de ${p}\u00a0€ à ${np}\u00a0€.`, it.id);
@@ -581,6 +582,17 @@ ${message}`;
     out.sort((x, y) => x.prio - y.prio);
     return { actions: out, plan };
   }
+  // Annonces à réveiller sans les supprimer : baisse de prix au-dessus du minimum, texte, première photo.
+  function boosts(ctx) {
+    const acc = Object.fromEntries(ctx.accounts.map(a => [a.id, a]));
+    return ctx.items.filter(i => !i.deleted && i.status === 'publie').map(i => {
+      const age = i.publishedAt ? Math.floor((ctx.now - i.publishedAt) / DAY) : null, favs = num(i.favs) || 0, views = num(i.views), p = num(i.targetPrice), min = minPrice(i, acc[i.accountId], ctx.settings);
+      const cut = p === null || min === null || num(i.buyPrice) === null ? null : Math.max(Math.ceil(min), Math.floor(p * 0.9)), rest = i.boostedAt ? 7 - Math.floor((ctx.now - i.boostedAt) / DAY) : 0;
+      const why = favs >= 3 ? `${favs} favoris sans vente : une petite baisse peut les décider.` : views !== null && views >= 50 ? `${views} vues, ${favs} favori${favs > 1 ? 's' : ''} : le prix ou la première photo bloque.` : 'Peu de vues : change le titre et la première photo.';
+      return { item: i, age, favs, views, cut: cut !== null && cut < p ? cut : null, rest: Math.max(0, rest), due: rest <= 0 && (favs >= 3 || age === null || age >= 7), why };
+    }).sort((a, b) => b.due - a.due || b.favs - a.favs || (b.age || 0) - (a.age || 0));
+  }
+  const favMessage = (item, price) => `Bonjour, merci pour votre intérêt pour « ${(item.title || 'cet article').trim()} ». ${price ? `Je peux vous le laisser à ${say(price)}.` : 'Il est toujours disponible.'} N'hésitez pas si vous avez une question.`;
   function schedule(account, ctx, days) {
     const ready = ctx.items.filter(i => !i.deleted && i.accountId === account.id && i.status === 'pret' && !readiness(i, ctx).blocks.length)
       .map(i => ({ item: i, s: potential(i, ctx).score })).sort((a, b) => b.s - a.s).map(x => x.item);
@@ -713,5 +725,5 @@ Rendu : photo de téléphone nette et simple. Aucun humain, aucune main, aucun a
 
   return { HOUR, DAY, STATUSES, ORIGINS, PLATFORMS, CATEGORIES, PHOTO_SLOTS, DEFAULT_SETTINGS, num, round2, startOfDay, startOfMonth, quantity, remaining, liveSales,
     unitCost, margin, saleNet, finance, counters, timing, duration, canRemove, categoryRepeat, platformRules, accountsAlert, checkText, findBrands, findHalal,
-    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, tidyText, CONDITIONS, SHOTS_PROMPT, parseShots, buyerPrompt, strayPrice, offerIn, listingPrompt, parseListing, listingText, SELL_LINKS, searchLink, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
+    similarity, hamming, duplicates, readiness, risk, potential, floorPrice, audit, boosts, favMessage, schedule, buildDescription, DECORS, decorKey, nextDecor, photoPrompt, parsePaste, median, minPrice, suggestPrice, offerReply, bundle, bulkPrice, fillText, applyTemplate, TEMPLATE_FIELDS, DEFAULT_TEXTS, VARS, nextSku, tidyText, CONDITIONS, SHOTS_PROMPT, parseShots, buyerPrompt, strayPrice, offerIn, listingPrompt, parseListing, listingText, SELL_LINKS, searchLink, shipments, SHIP, closesAfterSale, accounting, hasMetadata, stripMetadata, slug, mergeRecords, norm };
 });
